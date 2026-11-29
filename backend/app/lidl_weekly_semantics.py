@@ -14,7 +14,7 @@ from app.lidl_weekly_completeness_contract import (
 )
 
 
-SEMANTIC_GATE_VERSION = "lidl-weekly-semantics-v1"
+SEMANTIC_GATE_VERSION = "lidl-weekly-semantics-v2"
 _ALLOWED_REFERENCE_SOURCES = frozenset(
     {"normalpreis", "uvp", "uvp_inline", "strikethrough"}
 )
@@ -72,7 +72,7 @@ def _decimal(value: Any) -> Decimal | None:
         result = Decimal(str(value).replace(",", "."))
     except (InvalidOperation, ValueError):
         return None
-    return result if result > 0 else None
+    return result if result.is_finite() and result > 0 else None
 
 
 def _truth(value: Any) -> bool:
@@ -248,13 +248,28 @@ def _price_semantic_reasons(row: Mapping[str, Any]) -> list[str]:
 
     if price is None:
         reasons.append("store_price_missing")
+    variable = str(row.get("price_basis") or "") == "variable_weight_example"
+    weight_text = "nach gewicht" in normalize_text(row.get("package_text") or "")
+    if weight_text and not variable:
+        reasons.append("variable_weight_basis_conflicts_with_package")
+    if row.get("regular_price_eur") not in (None, "") and regular is None:
+        reasons.append("reference_price_invalid")
+    if row.get("app_price_eur") not in (None, "") and app_price is None:
+        reasons.append("app_price_invalid")
     if regular is not None:
         if regular_source not in _ALLOWED_REFERENCE_SOURCES:
             reasons.append("reference_price_not_explicitly_owned")
-        if price is not None and regular < price:
+        if variable or weight_text:
+            reasons.append("variable_weight_reference_price_basis_unverified")
+        elif price is not None and regular < price:
             reasons.append("reference_price_below_store_price")
     if app_price is not None:
-        if price is not None and app_price >= price:
+        # Frozen V6.3.1 provides untyped secondary price values for variable
+        # weight. A per-kg regular price must never be compared with an
+        # example package total. A reviewed row key is not a basis conversion.
+        if variable or weight_text:
+            reasons.append("variable_weight_app_price_basis_unverified")
+        elif price is not None and app_price >= price:
             reasons.append("app_price_not_lower_than_store_price")
         app_from = row.get("app_valid_from")
         app_until = row.get("app_valid_until")
@@ -346,7 +361,11 @@ def apply_reviewed_weekly_eligibility(
     channel = str(row.get("channel") or "")
     if channel != "physical_store":
         reasons.append("not_physical_store")
-    if _truth(row.get("structured_online_column_signal")) or channel == "online_only":
+    if (
+        _truth(row.get("structured_online_column_signal"))
+        or _truth(row.get("schwarz_online_column_signal"))
+        or channel == "online_only"
+    ):
         reasons.append("online_only")
 
     title = str(row.get("product_name") or "").strip()
@@ -358,7 +377,13 @@ def apply_reviewed_weekly_eligibility(
         title=title,
         structured_category_text=row.get("structured_category_text") or "",
     )
-    if parser_scope == "excluded" or shared_scope == "excluded":
+    # The frozen parser emits Schwarz-specific keys. Treat an explicit
+    # non-target category as a veto, never as authority to promote a title.
+    schwarz_scope = classify_target_scope(
+        title=title,
+        structured_category_text=row.get("schwarz_category_text") or "",
+    )
+    if parser_scope == "excluded" or shared_scope == "excluded" or schwarz_scope == "excluded":
         reasons.append("outside_hermes_deals_scope")
     elif parser_scope != "in_scope":
         reasons.append("parser_scope_requires_review")

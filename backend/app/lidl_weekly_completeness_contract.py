@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import unicodedata
 from difflib import SequenceMatcher
+from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
 
@@ -36,7 +37,8 @@ _COMPOUND_TARGET_RE = re.compile(
     r"schinken|salami|fleisch|fisch|lachs|nudel|pasta|pizza|kuchen|torte|"
     r"schokolade|riegel|müsli|kaffee|tee|saft|cola|bier|wein|wasser|"
     r"waschmittel|weichspüler|spülmittel|reiniger|toilettenpapier|"
-    r"taschentücher|küchenrolle|wcstein|windel|katzenstreu)",
+    r"taschentücher|küchenrolle|wcstein|windel|katzenstreu|"
+    r"\b(?:dattel(?:cherry)?|cherry|cocktail|rispen|strauch|fleisch)?tomaten?\b)",
     re.I,
 )
 _HARD_NON_TARGET_RE = re.compile(
@@ -101,6 +103,7 @@ _TITLE_TARGET_RE = re.compile(
 _PROMO_NOISE_RE = re.compile(
     r"^(?:pro monat|gesamtpreis|gutscheincode|mit lidl plus|lidl plus|"
     r"nur online|auch online|uvp|je stück|je packung|punkte oder|"
+    r"neu|aktion|gratis|\d+\s+gratis|\d+\s+für\s+\d+|"
     r"\d+ monate gereift)$",
     re.I,
 )
@@ -109,6 +112,7 @@ _ONLINE_ONLY_RE = re.compile(r"\bnur\s+online\b", re.I)
 
 def normalize_text(value: object) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    text = re.sub(r"(?<=\w)\u00ad\s*(?=\w)", "", text)
     text = text.replace("ß", "ss").replace("\u00ad", "")
     text = re.sub(r"(?<=\w)-\s+(?=\w)", "", text)
     text = re.sub(r"[^\wäöü]+", " ", text, flags=re.UNICODE)
@@ -176,6 +180,79 @@ def classify_target_scope(
     ):
         return "in_scope"
     return "review"
+
+
+@dataclass(frozen=True)
+class NativeTitleHint:
+    text: str
+    bbox: tuple[float, float, float, float]
+    evidence_kind: str = "native_soft_hyphen_title"
+
+
+def soft_hyphen_title_hints(spans: Iterable[Any]) -> list[NativeTitleHint]:
+    """Recover only unambiguous native split grocery titles as page hints.
+
+    The explicit PDF soft hyphen, same page/font/size, adjacent geometry and
+    positive target taxonomy are all necessary. No price or offer is inferred.
+    """
+    def box(span: Any) -> tuple[float, float, float, float] | None:
+        try:
+            x0, y0, x1, y1 = (float(v) for v in span.bbox)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        values = (x0, y0, x1, y1)
+        if not all(math.isfinite(v) for v in values) or x1 <= x0 or y1 <= y0:
+            return None
+        return values
+
+    items = list(spans)
+    pairs: list[tuple[int, int, NativeTitleHint]] = []
+    for i, first in enumerate(items):
+        prefix = str(getattr(first, "text", "")).strip()
+        if re.fullmatch(r"[^\W\d_]{3,}\u00ad", prefix) is None:
+            continue
+        a = box(first)
+        font = getattr(first, "font", None)
+        size = getattr(first, "size", None)
+        if (
+            a is None or not font or not isinstance(size, (int, float))
+            or not math.isfinite(size) or size <= 0
+            or getattr(first, "page", None) is None
+        ):
+            continue
+        for j, second in enumerate(items):
+            if i == j or getattr(first, "page", None) != getattr(second, "page", None):
+                continue
+            suffix = str(getattr(second, "text", "")).strip()
+            if re.fullmatch(r"[^\W\d_]{3,}", suffix) is None or not suffix.islower():
+                continue
+            b = box(second)
+            other_size = getattr(second, "size", None)
+            if (
+                b is None or getattr(second, "font", None) != font
+                or not isinstance(other_size, (int, float))
+                or not math.isfinite(other_size)
+                or abs(size - other_size) > 0.25
+                or abs(a[0] - b[0]) > 6.0
+                or not -2.0 <= b[1] - a[3] <= 8.0
+                or b[1] <= a[1]
+            ):
+                continue
+            title = prefix[:-1] + suffix
+            if classify_target_scope(title=title) != "in_scope":
+                continue
+            pairs.append((i, j, NativeTitleHint(
+                text=title,
+                bbox=(min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])),
+            )))
+    return sorted(
+        [
+            hint for i, j, hint in pairs
+            if sum(left == i for left, _, _ in pairs) == 1
+            and sum(right == j for _, right, _ in pairs) == 1
+        ],
+        key=lambda hint: (hint.bbox, hint.text),
+    )
 
 
 def is_online_only(

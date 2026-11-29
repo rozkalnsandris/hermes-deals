@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 from app.lidl_weekly_completeness_contract import (
     anchor_is_owned,
@@ -19,6 +20,7 @@ from app.lidl_weekly_completeness_contract import (
     promo_or_non_product_title,
     represented_on_page,
     stable_candidate_key,
+    soft_hyphen_title_hints,
     strong_ocr_title_echo,
     text_similarity,
 )
@@ -27,6 +29,48 @@ from app.lidl_weekly_completeness_contract import (
 class LidlWeeklyCompletenessContractTest(unittest.TestCase):
     def test_normalize_rejoins_hyphenation(self) -> None:
         self.assertEqual(normalize_text("Walnuss- kerne"), "walnusskerne")
+
+    def test_native_soft_hyphen_grocery_title_is_review_hint_only(self) -> None:
+        prefix = SimpleNamespace(
+            text="Dattelcherry\u00ad", page=5, font="TitleFont", size=10.0,
+            bbox=(10, 20, 75, 30),
+        )
+        suffix = SimpleNamespace(
+            text="tomaten", page=5, font="TitleFont", size=10.0,
+            bbox=(10, 31, 50, 41),
+        )
+        self.assertEqual(normalize_text("Dattelcherry\u00ad\ntomaten"), "dattelcherrytomaten")
+        self.assertEqual(classify_target_scope(title="Dattelcherrytomaten"), "in_scope")
+        hints = soft_hyphen_title_hints([suffix, prefix])
+        self.assertEqual(len(hints), 1)
+        self.assertEqual(hints[0].text, "Dattelcherrytomaten")
+        self.assertEqual(hints[0].bbox, (10, 20, 75, 41))
+        self.assertEqual(hints[0].evidence_kind, "native_soft_hyphen_title")
+        self.assertFalse(hasattr(hints[0], "price_eur"))
+        self.assertFalse(hasattr(hints[0], "production_ready"))
+
+    def test_split_title_does_not_cross_page_font_or_ambiguous_geometry(self) -> None:
+        prefix = SimpleNamespace(
+            text="Dattelcherry\u00ad", page=5, font="TitleFont", size=10.0,
+            bbox=(10, 20, 75, 30),
+        )
+        valid = dict(text="tomaten", page=5, font="TitleFont", size=10.0,
+                     bbox=(10, 31, 50, 41))
+        for patch in (
+            {"page": 6}, {"font": "OtherFont"}, {"bbox": (100, 31, 150, 41)},
+        ):
+            with self.subTest(patch=patch):
+                self.assertEqual(soft_hyphen_title_hints(
+                    [prefix, SimpleNamespace(**(valid | patch))]
+                ), [])
+        self.assertEqual(soft_hyphen_title_hints(
+            [prefix, SimpleNamespace(**valid), SimpleNamespace(**valid)]
+        ), [])
+
+    def test_promotional_labels_never_represent_a_product(self) -> None:
+        for title in ("Neu", "Aktion", "+1 gratis", "3 für 2"):
+            self.assertTrue(promo_or_non_product_title(title))
+        self.assertFalse(promo_or_non_product_title("KINDER Riegel"))
 
     def test_similarity_accepts_same_product_spacing(self) -> None:
         self.assertGreaterEqual(

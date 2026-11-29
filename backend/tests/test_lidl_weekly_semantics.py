@@ -205,6 +205,76 @@ class LidlWeeklySemanticsTest(unittest.TestCase):
             decision.reasons,
         )
 
+    def test_frozen_schwarz_channel_and_category_are_vetoes(self) -> None:
+        for overrides, reason in (
+            ({"schwarz_online_column_signal": True}, "online_only"),
+            ({"structured_online_column_signal": False, "schwarz_online_column_signal": True}, "online_only"),
+            ({"schwarz_category_text": "Küchengerät"}, "outside_hermes_deals_scope"),
+        ):
+            with self.subTest(overrides=overrides):
+                decision = apply_reviewed_weekly_eligibility(
+                    fixed_row(**overrides),
+                    target_pages={1}, page_role_reviewed=True, product_reviewed=True,
+                )
+                self.assertFalse(decision.production_ready)
+                self.assertFalse(decision.comparison_eligible)
+                self.assertIn(reason, decision.reasons)
+
+    def test_variable_weight_member_example_cannot_be_compared_to_unit_price(self) -> None:
+        row = fixed_row(
+            product_name="Rindersteak",
+            price_eur="17.49",
+            app_price_eur="4.49",
+            package_text="nach Gewicht",
+            price_basis="variable_weight_example",
+            unit_price_candidates_eur_per_kg=["14.99", "17.49"],
+        )
+        decision = apply_reviewed_weekly_eligibility(
+            row, target_pages={1}, page_role_reviewed=True, product_reviewed=True,
+        )
+        self.assertFalse(decision.production_ready)
+        self.assertFalse(decision.comparison_eligible)
+        self.assertIn("variable_weight_app_price_basis_unverified", decision.reasons)
+        self.assertEqual(decision.row["price_eur"], "17.49")
+        self.assertEqual(decision.row["app_price_eur"], "4.49")
+
+    def test_variable_weight_secondary_price_needs_explicit_basis_even_with_one_unit(self) -> None:
+        decision = apply_reviewed_weekly_eligibility(
+            fixed_row(
+                product_name="Rindersteak",
+                price_eur="4.50", regular_price_eur="9.00",
+                regular_price_source="normalpreis",
+                app_price_eur="3.99",
+                price_basis="variable_weight_example",
+                unit_price_candidates_eur_per_kg=["9.00"],
+            ),
+            target_pages={1}, page_role_reviewed=True, product_reviewed=True,
+        )
+        self.assertFalse(decision.production_ready)
+        self.assertIn("variable_weight_reference_price_basis_unverified", decision.reasons)
+        self.assertIn("variable_weight_app_price_basis_unverified", decision.reasons)
+
+    def test_fixed_package_lidl_plus_keeps_existing_comparison(self) -> None:
+        decision = apply_reviewed_weekly_eligibility(
+            fixed_row(app_price_eur="1.29", package_text="3 Stück"),
+            target_pages={1}, page_role_reviewed=True,
+        )
+        self.assertTrue(decision.production_ready)
+        self.assertTrue(decision.comparison_eligible)
+
+    def test_invalid_amount_and_conflicting_package_basis_fail_closed(self) -> None:
+        for overrides, reason in (
+            ({"app_price_eur": "NaN"}, "app_price_invalid"),
+            ({"price_eur": "Infinity"}, "store_price_missing"),
+            ({"package_text": "nach Gewicht"}, "variable_weight_basis_conflicts_with_package"),
+        ):
+            with self.subTest(overrides=overrides):
+                decision = apply_reviewed_weekly_eligibility(
+                    fixed_row(**overrides), target_pages={1}, page_role_reviewed=True,
+                )
+                self.assertFalse(decision.production_ready)
+                self.assertIn(reason, decision.reasons)
+
     def test_adjacent_card_prices_do_not_leak(self) -> None:
         observations = [
             PriceObservation("store", "1.49", (60, 70, 90, 90)),
