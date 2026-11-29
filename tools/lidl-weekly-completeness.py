@@ -23,6 +23,7 @@ from app.lidl_weekly_completeness_contract import (
     promo_or_non_product_title,
     represented_on_page,
     stable_candidate_key,
+    soft_hyphen_title_hints,
     text_similarity,
 )
 from lidl_parser_provenance.lidl_v631_runtime import (
@@ -32,7 +33,7 @@ from lidl_parser_provenance.lidl_v631_runtime import (
 )
 
 
-WORKFLOW_VERSION = "lidl-weekly-completeness-review-alerts-v2-v631-strict-profile"
+WORKFLOW_VERSION = "lidl-weekly-completeness-review-alerts-v3-v631-strict-profile"
 AUTHORITATIVE_SCAN_FILES = ("parser-rows.json", "corrected-rows.json")
 
 
@@ -266,6 +267,10 @@ def scan_truth(
                 continue
 
             name = obj.get("product_name") or obj.get("product_name_raw")
+            # An explicit promotional label is not product ownership. Do not
+            # let a bad frozen row suppress a missing-title/anchor review.
+            if isinstance(name, str) and promo_or_non_product_title(name):
+                continue
             if isinstance(name, str) and normalize_text(name):
                 represented[page].add(name)
 
@@ -334,6 +339,14 @@ def _title_rows(r61, pages, *, include_suspicious: bool) -> dict[int, list[Any]]
             if not include_suspicious and r61._is_suspicious_title(title.text):
                 continue
             page_rows.append(title)
+        if not include_suspicious:
+            # Fallback hints are deliberately restricted to the page-alert
+            # lane. They are not candidates for binding a display price.
+            existing = {normalize_text(title.text) for title in page_rows}
+            for hint in soft_hyphen_title_hints(spans):
+                if normalize_text(hint.text) not in existing:
+                    page_rows.append(hint)
+                    existing.add(normalize_text(hint.text))
         rows[page_index + 1] = page_rows
     return rows
 
@@ -836,7 +849,9 @@ def discover(
                         structured_match.get("title")
                         if structured_match else None
                     ),
-                    "evidence_kind": "native_unrepresented_strict_title",
+                    "evidence_kind": getattr(
+                        title, "evidence_kind", "native_unrepresented_strict_title"
+                    ),
                 }
             )
 
