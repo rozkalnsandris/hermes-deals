@@ -300,12 +300,12 @@ def test_exact_legacy_migrates_and_preserves_original_bytes(tmp_path, monkeypatc
 
 
 
-def observed_service_fixture(tmp_path, monkeypatch, *, prior_v2=False):
+def observed_service_fixture(tmp_path, monkeypatch, *, prior_v2=False, service_sha=None):
     d, config, staged, commands = migration_fixture(tmp_path, monkeypatch)
     service = d.UNIT_DIR / d.SERVICE_UNIT
     old_bytes = service.read_bytes()
     original_sha_file = d.sha_file
-    service_sha = (
+    service_sha = service_sha or (
         d.OBSERVED_PRIOR_V2_SERVICE_SHA256
         if prior_v2
         else d.OBSERVED_LEGACY_SERVICE_SHA256
@@ -340,6 +340,31 @@ def test_exact_prior_v2_service_migrates_forward(tmp_path, monkeypatch):
     assert service_backup.read_bytes() == old_bytes
     assert (d.UNIT_DIR / d.SERVICE_UNIT).read_bytes() == staged[d.SERVICE_UNIT].read_bytes()
     assert any(cmd[1:3] == ["stop", d.TIMER_UNIT] for cmd in commands)
+
+
+def test_exact_dedicated_checkout_service_migrates_forward(tmp_path, monkeypatch):
+    service_sha = "71423de80b9e67bb1018ac3d6e1fb283c6540ec00940fe6998858293d6cb587c"
+    d, config, staged, commands, old_bytes = observed_service_fixture(
+        tmp_path, monkeypatch, service_sha=service_sha
+    )
+    assert d.OBSERVED_DEDICATED_CHECKOUT_V2_SERVICE_SHA256 == service_sha
+    result = d.activate(config, staged)
+    assert result["legacy_forward_migration"] is True
+    assert (d.UNIT_DIR / f".{d.SERVICE_UNIT}.legacy-{service_sha}").read_bytes() == old_bytes
+    assert (d.UNIT_DIR / d.SERVICE_UNIT).read_bytes() == staged[d.SERVICE_UNIT].read_bytes()
+    assert any(cmd[1:3] == ["stop", d.TIMER_UNIT] for cmd in commands)
+
+
+@pytest.mark.parametrize("unit", ["hermes-lidl-weekly.service", "hermes-lidl-weekly.timer", "hermes-lidl-weekly-failure@.service"])
+def test_dedicated_checkout_mixed_triplet_rejected_before_mutation(tmp_path, monkeypatch, unit):
+    d, config, staged, commands, _ = observed_service_fixture(
+        tmp_path, monkeypatch, service_sha="71423de80b9e67bb1018ac3d6e1fb283c6540ec00940fe6998858293d6cb587c"
+    )
+    (d.UNIT_DIR / unit).write_text("unknown drift")
+    assert d.legacy_unit_hashes() is None
+    with pytest.raises(d.ControlError, match="content drift"):
+        d.activate(config, staged)
+    assert commands == []
 
 
 def test_exact_observed_service_migrates_with_existing_timer_alert_backups(tmp_path, monkeypatch):
