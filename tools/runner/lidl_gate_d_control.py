@@ -329,6 +329,9 @@ OBSERVED_LEGACY_SERVICE_SHA256 = "228d32d26ed6cd5cc76b5a4cfab347a7249c5b316065b2
 OBSERVED_PRIOR_V2_SERVICE_SHA256 = "74bc57ec5bfb65a728dfe9b57310686aacf5bb945bb3f8d0f2bf98840cc51523"
 # Exact 2026-11-22 installed service that used the former shared checkout.
 OBSERVED_SHARED_CHECKOUT_V2_SERVICE_SHA256 = "b1608f7630ee62908dd8c64d6b5014da829bb8dfef276b391992a52ee62d6854"
+# Exact installed dedicated-checkout service verified against its retired
+# 82135d85 registration and staged unit bytes on 2026-11-29 (#906).
+OBSERVED_DEDICATED_CHECKOUT_V2_SERVICE_SHA256 = "71423de80b9e67bb1018ac3d6e1fb283c6540ec00940fe6998858293d6cb587c"
 
 
 def legacy_unit_hashes() -> dict[str, str] | None:
@@ -342,7 +345,12 @@ def legacy_unit_hashes() -> dict[str, str] | None:
         return observed
     if (
         observed[SERVICE_UNIT]
-        in {OBSERVED_LEGACY_SERVICE_SHA256, OBSERVED_PRIOR_V2_SERVICE_SHA256, OBSERVED_SHARED_CHECKOUT_V2_SERVICE_SHA256}
+        in {
+            OBSERVED_LEGACY_SERVICE_SHA256,
+            OBSERVED_PRIOR_V2_SERVICE_SHA256,
+            OBSERVED_SHARED_CHECKOUT_V2_SERVICE_SHA256,
+            OBSERVED_DEDICATED_CHECKOUT_V2_SERVICE_SHA256,
+        }
         and all(observed[name] == LEGACY_UNIT_HASHES[name] for name in (TIMER_UNIT, ALERT_UNIT))
     ):
         return observed

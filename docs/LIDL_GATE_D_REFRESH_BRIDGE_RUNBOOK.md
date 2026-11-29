@@ -37,6 +37,8 @@ Issue #906 read-only evidence on 2026-10-18 identified an installed `hermes-lidl
 
 Backups use the SHA-256 of each **actually installed** legacy unit. A pre-existing backup may be reused only when it is the exact expected regular root-owned mode-0644 file and its SHA-256 matches the installed legacy unit; it is preserved byte-for-byte and never overwritten. Unknown/mixed backup content, unsafe backup metadata, drop-ins, a running service, stale checkout SHA or file drift block before first migration mutation. This source fix does not authorize host registration or activation; new explicit LIVE gates and fresh exact-head evidence remain required.
 
+On 2026-11-29 (#906), the installed dedicated-checkout service was verified byte-for-byte against the staged unit and retired registration at `82135d85bf1c6e95c74eb621c782576150f8aa3f`: SHA-256 `71423de80b9e67bb1018ac3d6e1fb283c6540ec00940fe6998858293d6cb587c`, timer `beedb229d2203ab239f10de2772e086de58e4b7032e705897d064978aa840597`, alert `d3b0d215f05d0e4c94df47633310bd464701f4243bdf34631f76c4bd8526a43e`. This exact triplet is an additional forward-migration baseline, not a general drift allowance. The existing backup, metadata, checkout and drop-in checks still apply. Source merge requires fresh dedicated sync, registration and explicit activation gates.
+
 ## Fail-closed behavior
 
 No reset, rebase, force update, arbitrary repository path, arbitrary fetch URL/refspec, arbitrary installer, or arbitrary sudo command is accepted. A dispatcher failure after a LIVE mutation begins produces only the bounded sanitized receipt and stops; there is no automatic retry, rollback, cleanup, or alternate mutation path. Any subsequent mutation requires fresh owner authorization and fresh read-only evidence.
