@@ -146,6 +146,15 @@ def test_private_image_route_serves_only_sha_verified_local_bytes(tmp_path, monk
 
     root, meta = capture(tmp_path)
     digest = register(root, meta)
+    # Use the capture's historical clock, not the CI runner's wall clock.
+    class CaptureClock(datetime):
+        current = CLOCK
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current.astimezone(tz) if tz is not None else cls.current.replace(tzinfo=None)
+
+    monkeypatch.setattr(v, "datetime", CaptureClock)
     monkeypatch.setattr(v, "_root", lambda given: root if given is None else given)
     monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", "1")
     monkeypatch.delenv("EDEKA_PATZER_CAPTURE_SHA256", raising=False)
@@ -161,6 +170,11 @@ def test_private_image_route_serves_only_sha_verified_local_bytes(tmp_path, monk
         assert image.headers["content-type"] == "image/jpeg"
         assert image.headers["cache-control"] == "private, no-store"
         assert image.headers["x-content-type-options"] == "nosniff"
+        # The same registered asset must fail closed at the exact retention boundary.
+        CaptureClock.current = datetime.fromisoformat(meta["expires_at"])
+        assert client.get(url).status_code == 404
+        CaptureClock.current = CLOCK
+        assert client.get(url).status_code == 200
         assert client.get("/ui/home/booklet-assets/edeka/normal/35").status_code == 404
         assert client.get("/ui/home/booklet-assets/edeka/other/1").status_code == 404
 

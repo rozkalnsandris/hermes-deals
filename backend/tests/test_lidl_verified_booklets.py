@@ -111,6 +111,15 @@ def test_full_corpus_normal_zoom_navigation_and_http_route(tmp_path,monkeypatch)
     assert read(root,digest,page=3)["next_href"] is None
     assert read(root,digest,page=4)["state"]=="missing_page"
     assert v.read_verified_lidl_image(3, "large", root=root, manifest_sha256=digest, now=NOW)==(root/"pages/large/bk_03.jpg").read_bytes()
+    # Use the capture's historical clock, not the CI runner's wall clock.
+    class CaptureClock(datetime):
+        current = NOW
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current.astimezone(tz) if tz is not None else cls.current.replace(tzinfo=None)
+
+    monkeypatch.setattr(v, "datetime", CaptureClock)
     monkeypatch.setattr(v,"_root",lambda requested: root if requested is None else requested)
     monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED","1")
     monkeypatch.delenv("LIDL_FAMILY_BOOKLET_CAPTURE_SHA256",raising=False)
@@ -123,6 +132,11 @@ def test_full_corpus_normal_zoom_navigation_and_http_route(tmp_path,monkeypatch)
         assert response.content==(root/"pages/large/bk_03.jpg").read_bytes()
         assert response.headers["cache-control"]=="private, no-store"
         assert response.headers["x-content-type-options"]=="nosniff"
+        # The same registered asset must fail closed at the exact retention boundary.
+        CaptureClock.current = datetime.fromisoformat(meta["expires_at"])
+        assert client.get(path).status_code==404
+        CaptureClock.current = NOW
+        assert client.get(path).status_code==200
         assert client.get("/ui/home/booklet-assets/lidl/large/4").status_code==404
         monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED","0")
         assert client.get(path).status_code==404
