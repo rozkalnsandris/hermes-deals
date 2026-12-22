@@ -62,6 +62,7 @@
     const zoomIn = hud?.querySelector('[data-booklet-zoom-in]');
     const zoomOut = hud?.querySelector('[data-booklet-zoom-out]');
     const zoomLevel = hud?.querySelector('[data-booklet-zoom-level]');
+    const magnifyButton = hud?.querySelector('[data-booklet-magnify]');
     const publisherLayer = canvas?.querySelector('[data-booklet-publisher-layer]');
     const publisherSource = reader?.querySelector('[data-booklet-publisher-source]');
     const publisherDialog = reader?.querySelector('[data-booklet-publisher-dialog]');
@@ -82,6 +83,8 @@
     let mousePan = null;
     const failedHiResPages = new Set();
     let scale = 1;
+    let magnifyMode = false;
+    const MAGNIFY_SCALE = 2.5;
     let x = 0;
     let y = 0;
     const maxZoom = 5;
@@ -161,6 +164,15 @@
       canvas.classList.remove('is-panning');
       applyTransform();
     }
+    function setMagnifyMode(on) {
+      magnifyMode = on;
+      if (magnifyButton) magnifyButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+      canvas.classList.toggle('is-magnify', on);
+    }
+    function toggleMagnifyAt(clientX, clientY) {
+      if (scale > 1.01) resetZoom();
+      else zoomAt(MAGNIFY_SCALE, clientX, clientY);
+    }
     function zoomAt(nextScale, clientX, clientY) {
       const bounds = canvas.getBoundingClientRect();
       const cx = bounds.left + bounds.width / 2;
@@ -178,7 +190,7 @@
     }
     function navigate(number, updateUrl = true) {
       if (!Number.isInteger(number) || number < 1 || number > options.length) return;
-      if (number !== page) resetZoom();
+      if (number !== page) { resetZoom(); setMagnifyMode(false); }
       page = number;
       select.value = String(number);
       image.src = options[number - 1].dataset.bookletImageUrl;
@@ -215,6 +227,7 @@
       canvas.setAttribute('aria-label', 'Atvērt ' + retailerName + ' bukletu pilnekrānā');
       canvas.setAttribute('aria-expanded', 'false');
       hud.hidden = true;
+      setMagnifyMode(false);
       resetZoom();
       if (document.fullscreenElement === reader) document.exitFullscreen().catch(() => {});
       nativeEntered = false;
@@ -224,7 +237,7 @@
       if (isOpen()) return;
       reader.classList.add('booklet-viewer-open');
       document.body.classList.add('booklet-viewer-active');
-      canvas.setAttribute('aria-label', retailerName + ' buklets. Pietuvini ar plus/mīnus pogām, peles ritentiņu vai diviem pirkstiem; šķirsti ar bultiņām.');
+      canvas.setAttribute('aria-label', retailerName + ' buklets. Pietuvini ar plus/mīnus pogām, peles ritentiņu vai diviem pirkstiem, vai ieslēdz Palielināt vietu un pieskaries vietai. Šķirsti ar bultiņām.');
       canvas.setAttribute('aria-expanded', 'true');
       hud.hidden = false;
       resetZoom();
@@ -252,6 +265,14 @@
     closeButton.addEventListener('click', close);
     // One click opens the cover; clicks within the reader are reserved for verified product hotspots.
     image.addEventListener('click', () => { if (!isOpen()) open(); });
+    if (magnifyButton) magnifyButton.addEventListener('click', () => setMagnifyMode(!magnifyMode));
+    // In magnify mode a click on the page image (or its publisher layer, but
+    // never a hotspot button) enlarges exactly that place; a second click resets.
+    canvas.addEventListener('click', event => {
+      if (!isOpen() || !magnifyMode) return;
+      if (event.target !== image && event.target !== publisherLayer) return;
+      toggleMagnifyAt(event.clientX, event.clientY);
+    });
     zoomIn.addEventListener('click', () => zoomCentered(1.5));
     zoomOut.addEventListener('click', () => zoomCentered(1 / 1.5));
     // Prevent native page scrolling only inside the active booklet canvas.
@@ -338,6 +359,15 @@
     }, { passive:false });
     canvas.addEventListener('touchend', event => {
       if (!isOpen() || !gesture) return;
+      if (magnifyMode && event.touches.length === 0 && event.changedTouches.length === 1 && gesture.origin) {
+        const tapDx = event.changedTouches[0].clientX - gesture.origin.x;
+        const tapDy = event.changedTouches[0].clientY - gesture.origin.y;
+        if (Math.hypot(tapDx, tapDy) < 10) {
+          toggleMagnifyAt(event.changedTouches[0].clientX, event.changedTouches[0].clientY);
+          gesture = null;
+          return;
+        }
+      }
       if (gesture.type === 'swipe' && event.touches.length === 0 && event.changedTouches.length === 1) {
         const dx = event.changedTouches[0].clientX - gesture.origin.x;
         const dy = event.changedTouches[0].clientY - gesture.origin.y;
