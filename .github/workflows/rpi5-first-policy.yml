@@ -1,4 +1,4 @@
-name: GitHub-first RDC fallback adoption
+name: RPi5-first policy contract
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   contract:
-    name: GitHub-first RDC policy contract
+    name: RPi5-first policy contract
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -23,5 +23,6 @@ jobs:
       - name: Validate routing and the scenario matrix
         run: |
           set -euo pipefail
-          python3 -m json.tool .github/github-first-rdc-v1.json >/dev/null
-          python3 scripts/test-github-first-rdc-v1.py -v
+          python3 -m json.tool .github/rpi5-first-v1.json >/dev/null
+          python3 -m json.tool .github/start-mode-routing.json >/dev/null
+          python3 scripts/test-rpi5-first-v1.py -v
