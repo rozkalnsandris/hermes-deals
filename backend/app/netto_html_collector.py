@@ -159,12 +159,30 @@ def booklet_teaser_evidence(pages: list[HtmlPage]) -> dict:
     }}
 
 
-def semantic(offers, rejected) -> str:
-    values = [o.model_dump(mode="json", exclude={"snapshot_id", "collected_at"}) for o in offers]
+# Offer-payload fields each parser era introduced. A snapshot stays bound
+# to the era that produced it: replay recomputes the semantic fingerprint
+# under the snapshot's own era profile, so a parser upgrade never
+# invalidates historical evidence (netto-html-v2 added the reference-price
+# fields; v1 snapshots must still verify under the v2 code).
+ERA_EXCLUDED_FIELDS = {
+    "netto-html-v1": {"reference_price_eur", "reference_price_kind"},
+}
+
+
+def semantic(offers, rejected, profile=None) -> str:
+    profile = profile or PARSER_VERSION
+    excluded = ERA_EXCLUDED_FIELDS.get(profile, set())
+    values = [
+        o.model_dump(mode="json", exclude={"snapshot_id", "collected_at"} | excluded)
+        for o in offers
+    ]
+    if excluded:
+        for value in values:
+            value["parser_version"] = profile
     values.sort(key=lambda o: o["source_offer_id"])
     stable_rejected = [{k: v for k, v in row.items() if k != "card_index"} for row in rejected]
     stable_rejected.sort(key=lambda row: (row["source_url"], row["sku"], row["reason"]))
-    return sha256(encode({"parser": PARSER_VERSION, "offers": values, "rejected": stable_rejected})).hexdigest()
+    return sha256(encode({"parser": profile, "offers": values, "rejected": stable_rejected})).hexdigest()
 
 
 def replay(snapshot: SourceSnapshot, source: SourceConfig):
@@ -184,7 +202,8 @@ def replay(snapshot: SourceSnapshot, source: SourceConfig):
     if ("booklet_teaser_evidence" in manifest
             and manifest["booklet_teaser_evidence"] != booklet_teaser_evidence(pages)):
         raise ValueError("Netto booklet teaser evidence mismatch")
-    if semantic(offers, rejected) != manifest["semantic_sha256"] or cards != manifest["cards"]:
+    era = manifest.get("parser_version") or "netto-html-v1"
+    if semantic(offers, rejected, profile=era) != manifest["semantic_sha256"] or cards != manifest["cards"]:
         raise ValueError("Netto manifest replay mismatch")
     return offers, manifest["semantic_sha256"]
 
@@ -242,7 +261,8 @@ def collect_html(db: Session, source: SourceConfig, root: Path, min_offers: int,
                 "publication_sha256": publication_digest,
             })
         manifest = {
-            "strategy": STRATEGY, "snapshot_id": str(snapshot.id), "source_url": source.url,
+            "strategy": STRATEGY, "parser_version": PARSER_VERSION,
+            "snapshot_id": str(snapshot.id), "source_url": source.url,
             "store_external_id": "5659", "store_name": source.store_name, "scope": source.scope,
             "collected_at": now.isoformat(), "pages": entries, "cards": cards,
             "rejected": rejected, "semantic_sha256": fingerprint,

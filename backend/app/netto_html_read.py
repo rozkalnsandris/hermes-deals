@@ -3,7 +3,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import OfferCandidateRecord, SourceSnapshot
-from app.netto_html_collector import STRATEGY, replay, validate_source
+from app.netto_html_collector import (
+    ERA_EXCLUDED_FIELDS, PARSER_VERSION, STRATEGY, replay, validate_source,
+)
 from app.offer_store import _payload_from_offer, _validate_exact_snapshot_rows
 from app.source_config import SourceConfig
 
@@ -23,7 +25,16 @@ def verified_html_rows(db: Session, snapshot: SourceSnapshot) -> list[OfferCandi
     rows = list(db.scalars(select(OfferCandidateRecord).where(
         OfferCandidateRecord.snapshot_id == snapshot.id,
     )).all())
-    _validate_exact_snapshot_rows(rows, {
-        str(offer.source_offer_id): _payload_from_offer(offer) for offer in offers
-    })
+    era = rows[0].parser_version if rows else PARSER_VERSION
+    expected = {}
+    for offer in offers:
+        payload = _payload_from_offer(offer)
+        if era in ERA_EXCLUDED_FIELDS:
+            # Rows written by an older parser era legitimately lack the
+            # fields that era did not produce; bind every field it did.
+            for field in ERA_EXCLUDED_FIELDS[era]:
+                payload.pop(field, None)
+            payload["parser_version"] = era
+        expected[str(offer.source_offer_id)] = payload
+    _validate_exact_snapshot_rows(rows, expected)
     return rows
