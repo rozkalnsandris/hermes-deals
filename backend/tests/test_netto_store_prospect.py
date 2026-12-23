@@ -76,6 +76,31 @@ class NettoStoreProspectTest(unittest.TestCase):
             (date(2026,12,29),date(2027,1,3)),
         )
 
+    def test_meta_validity_short_week_ends_on_weekday(self):
+        # Real hz52 viewer meta (2026-12-21): a Mon-Thu Christmas week.
+        # Netto now names the end weekday too; the old Montag/Samstag-only
+        # pattern found no range and booklet capture failed for months.
+        html=(
+            b'<meta name="description" content="Kn\xc3\xbcller der Woche '
+            b'Montag 21.12. \xe2\x80\x93 Donnerstag 24.12.26 Frohes Fest! '
+            b'Am 22.\xe2\x80\x9323.12. viele Filialen l\xc3\xa4nger '
+            b'ge\xc3\xb6ffnet.">'
+        )
+        self.assertEqual(
+            extract_prospect_validity(html)[:2],
+            (date(2026,12,21),date(2026,12,24)),
+        )
+
+    def test_meta_validity_other_weekday_pairs(self):
+        html=(
+            b'<meta name="description" content="Dienstag 29.12. \xe2\x80\x93 '
+            b'Freitag 02.01.27">'
+        )
+        self.assertEqual(
+            extract_prospect_validity(html)[:2],
+            (date(2026,12,29),date(2027,1,2)),
+        )
+
     def test_meta_validity_without_any_year_is_rejected(self):
         html=(
             b'<meta name="description" content="Montag 19.10. - '
