@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup, Tag
 from app.parsers.netto import NettoParserContext
 from app.schemas import OfferCandidate, SourceChain
 
-PARSER_VERSION = "netto-html-v1"
+PARSER_VERSION = "netto-html-v2"
 STORE_PATH = "/filialen/dortmund/rauschenbuschstr-1/5659"
 LISTING_URL = "https://www.netto-online.de/filialangebote?stores_id=5659"
 _ADDRESS = "Netto Filiale Rauschenbuschstr. 1 44319 Dortmund"
@@ -149,16 +149,28 @@ def parse_listing(html: bytes, context: NettoParserContext) -> ListingResult:
             reference = card.select(".grid-top-price .product__old-price")
             reference_text = norm(reference[0].get_text(" ", strip=True)) if len(reference) == 1 else None
             regular = None
+            reference_price = None
+            reference_kind = None
             if reference_text and reference_text.startswith("statt "):
                 ref_kind, ref_price = money(reference_text[6:])
                 if ref_kind == "exact" and ref_price > price:
                     regular = ref_price
+                    reference_price, reference_kind = ref_price, "statt"
+            elif reference_text and reference_text.startswith("UVP "):
+                # UVP is the manufacturer reference price, never the store's
+                # own previous price: it is stored as labelled reference
+                # evidence and must not become regular_price_eur.
+                ref_kind, ref_price = money(reference_text[4:])
+                if ref_kind == "exact" and ref_price > price:
+                    reference_price, reference_kind = ref_price, "uvp"
             offers.append(OfferCandidate(
                 source_chain=SourceChain.NETTO, source_store_external_id="5659",
                 source_store_name=context.store_name, source_offer_id=f"{sku}:{start}:{end}",
                 product_name_raw=title, description_raw=fields.get("Text") or None,
                 package_text_raw=package or None, price_eur=price,
-                regular_price_eur=regular, unit_price_eur=unit, unit_label=unit_label,
+                regular_price_eur=regular, reference_price_eur=reference_price,
+                reference_price_kind=reference_kind,
+                unit_price_eur=unit, unit_label=unit_label,
                 pricing_mode=mode, app_price_eur=app, requires_app=False,
                 valid_from=start, valid_until=end,
                 app_valid_from=start if app is not None else None,

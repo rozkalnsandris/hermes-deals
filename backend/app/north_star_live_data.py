@@ -83,6 +83,14 @@ def offer_view(row, day, *, favorite_id=None, eligibility=None):
     usable = min(candidates) if candidates and fixed and (row.package_text_raw or "").strip() else None
     # Keep source display and history separate from household eligibility.
     regular = row.regular_price_eur if fixed and base_current else None
+    reference_label = money(regular) if regular else None
+    if (reference_label is None and getattr(row, "reference_price_kind", None) == "uvp"
+            and getattr(row, "reference_price_eur", None) is not None
+            and amount is not None and row.reference_price_eur > amount):
+        # Labelled UVP reference: displayed struck-through like the source
+        # card, but never used for savings/discount math (that stays
+        # regular-price based).
+        reference_label = f"UVP {money(row.reference_price_eur)}"
     savings = regular - amount if regular is not None and amount is not None and regular > amount and not conditions else None
     row_id = getattr(row, "offer_candidate_id", None) or row.id
     return {"is_current": bool((base_current or app_current) and amount is not None), "id": str(row_id), "name": row.product_name_raw, "package": row.package_text_raw or "Iepakojums nav norādīts",
@@ -90,7 +98,7 @@ def offer_view(row, day, *, favorite_id=None, eligibility=None):
             "retailer_id": row.source_chain, "retailer": dict(STORES).get(row.source_chain, row.source_chain),
             "store_name": row.source_store_name, "store_id": row.source_store_external_id,
             "price_label": money(amount) + (f"/{row.unit_label}" if not fixed and row.unit_label and amount is not None else ""),
-            "reference_label": money(regular) if regular else None,
+            "reference_label": reference_label,
             "savings_label": money(savings), "discount": int(savings / regular * 100) if savings else None,
             "unit_price_label": money(row.unit_price_eur) + "/" + row.unit_label if row.unit_price_eur is not None and row.unit_label else "",
             "condition": " · ".join(conditions), "favorite": bool(favorite_id), "favorite_id": favorite_id or str(row_id),

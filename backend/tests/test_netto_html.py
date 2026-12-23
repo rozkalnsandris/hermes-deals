@@ -51,6 +51,13 @@ class NettoListingTest(unittest.TestCase):
         self.assertFalse(coffee.requires_app)
         self.assertEqual(coffee.package_text_raw, "500 g")
         self.assertIsNone(coffee.regular_price_eur)  # UVP is not a previous store price.
+        self.assertEqual(coffee.reference_price_kind, "uvp")
+        self.assertIsNotNone(coffee.reference_price_eur)
+        self.assertGreater(coffee.reference_price_eur, coffee.price_eur)
+        statt = [o for o in result.offers if o.reference_price_kind == "statt"]
+        self.assertTrue(statt)
+        for offer in statt:
+            self.assertEqual(offer.reference_price_eur, offer.regular_price_eur)
         self.assertEqual(offers["Schweine-Nacken"].pricing_mode, "unit_price_only")
         self.assertEqual(offers["Schweine-Nacken"].unit_label, "kg")
         self.assertEqual(offers["Passierte Tomaten"].price_eur, Decimal("2.00"))
