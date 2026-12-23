@@ -179,7 +179,7 @@ def test_directory_mount_config_is_read_without_exporting_mount_path(tmp_path: P
     )
     assert status == "ok"
     assert raw
-    hosts = set(re.findall(r"[a-z0-9.-]+\.[a-z]{2,}", raw))
+    hosts = {m.group(1) for m in re.finditer(r"hostname:\s*([a-z0-9.-]+)", raw)}
     assert "deals.rozkalns.net" in hosts
 
 def test_collector_never_exports_sensitive_runtime_surfaces() -> None:
