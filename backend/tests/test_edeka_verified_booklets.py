@@ -183,3 +183,51 @@ def test_private_image_route_serves_only_sha_verified_local_bytes(tmp_path, monk
 
         monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", "0")
         assert client.get(url).status_code == 404
+
+
+def dec_capture(tmp_path):
+    root = tmp_path / "edeka-dec"
+    root.mkdir()
+    pages = []
+    for n in range(1, 33):
+        row = {"number": n}
+        for q in v.QUALITIES:
+            folder = root / "pages" / q
+            folder.mkdir(parents=True, exist_ok=True)
+            data = b"\xff\xd8\xff" + (f"dec{n}:{q}:".encode() * 75) + b"\xff\xd9"
+            (folder / f"bk_{n:02d}.jpg").write_bytes(data)
+            row[q] = {"path": f"pages/{q}/bk_{n:02d}.jpg",
+                      "source_url": f"{v.IMAGE_BASE}{q}/bk_{n}.jpg",
+                      "bytes": len(data), "sha256": sha256(data).hexdigest()}
+        pages.append(row)
+    meta = {
+        "schema": v.SCHEMA, "retailer": "edeka",
+        "public_market_code": "071897", "source_market_id": "587881",
+        "scope": "family_primary_edeka", "source_page": v.SOURCE,
+        "source_html_sha256": "b" * 64, "viewer_url": v.VIEWER,
+        "valid_from": "2026-12-21", "valid_until": "2026-12-26",
+        "page_count": 32, "pages": pages,
+        "observed_at": "2026-12-23T12:00:00+00:00",
+        "expires_at": "2027-01-22T12:00:00+00:00",
+        "state": "candidate_only_unregistered",
+        "publisher_urls_may_rotate": True,
+        "pdf_retained": False, "publication_authorized": False,
+    }
+    return root, meta
+
+
+def test_registered_capture_for_another_week_is_served(tmp_path):
+    root, meta = dec_capture(tmp_path)
+    digest = register(root, meta)
+    clock = datetime(2026, 12, 23, tzinfo=timezone.utc)
+    out = v.read_verified_edeka_booklet(
+        date(2026, 12, 23), root=root, manifest_sha256=digest, now=clock)
+    assert out["state"] == "ready" and out["page_count"] == 32
+    assert out["valid_label"] == "21.12.2026–26.12.2026"
+    assert v.read_verified_edeka_booklet(
+        date(2026, 12, 27), root=root, manifest_sha256=digest, now=clock) is None
+    assert v.read_verified_edeka_image(
+        32, "large", root=root, manifest_sha256=digest, now=clock)
+    with pytest.raises(ValueError):
+        v.read_verified_edeka_image(
+            33, "large", root=root, manifest_sha256=digest, now=clock)

@@ -18,8 +18,24 @@ SCHEMA = "edeka_patzer_immutable_page_capture_v1"
 SOURCE = "https://www.edeka.de/maerkte/071897/prospekte/"
 VIEWER = "https://blaetterkatalog.edeka.de/RHEINRUHR/1897/index.html"
 IMAGE_BASE = "https://blaetterkatalog.edeka.de/RHEINRUHR/1897/blaetterkatalog/"
+# First registered capture (week 45) identity, retained for historical
+# fixtures. Live verification derives the validity window and page count
+# from the registered capture itself; a weekly window spans at most 6 days.
 START, END = date(2026, 11, 2), date(2026, 11, 7)
 COUNT = 34
+MAX_PAGES = 200
+MAX_WINDOW_DAYS = 6
+
+
+def _meta_window(meta):
+    try:
+        start = date.fromisoformat(meta["valid_from"])
+        end = date.fromisoformat(meta["valid_until"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Invalid capture validity window") from exc
+    if end < start or (end - start).days > MAX_WINDOW_DAYS:
+        raise ValueError("Invalid capture validity window")
+    return start, end
 QUALITIES = ("normal", "large")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 MAX_MANIFEST = 256 * 1024
@@ -90,10 +106,9 @@ def _manifest(root, digest, clock, *, verify_all):
         "schema": SCHEMA, "retailer": "edeka", "public_market_code": "071897",
         "source_market_id": "587881", "scope": "family_primary_edeka",
         "source_page": SOURCE, "viewer_url": VIEWER,
-        "valid_from": START.isoformat(), "valid_until": END.isoformat(),
         "state": "candidate_only_unregistered",
         "publisher_urls_may_rotate": True, "pdf_retained": False,
-        "publication_authorized": False, "page_count": COUNT,
+        "publication_authorized": False,
     }
     if any(type(meta.get(k)) is not type(v) or meta.get(k) != v for k, v in expected.items()):
         raise ValueError("Wrong market, edition or source provenance")
@@ -105,8 +120,12 @@ def _manifest(root, digest, clock, *, verify_all):
     if (observed.tzinfo is None or expires.tzinfo is None or observed > clock
             or expires <= clock or expires != observed + timedelta(days=30)):
         raise ValueError("Invalid or expired image retention")
+    _meta_window(meta)
+    count = meta.get("page_count")
+    if type(count) is not int or not 1 <= count <= MAX_PAGES:
+        raise ValueError("Invalid verified page count")
     pages = meta.get("pages")
-    if not isinstance(pages, list) or len(pages) != COUNT:
+    if not isinstance(pages, list) or len(pages) != count:
         raise ValueError("Incomplete page coverage")
     total = 0
     for number, row in enumerate(pages, 1):
@@ -127,7 +146,7 @@ def _manifest(root, digest, clock, *, verify_all):
                 raise ValueError("Oversized original capture")
             if verify_all:
                 _asset(root, number, quality, item)
-    return pages
+    return meta, pages
 
 
 def _root(root):
@@ -155,24 +174,26 @@ def read_verified_edeka_booklet(day: date, page: int = 1, *, root=None,
     if not digest:
         return None
     try:
-        pages = _manifest(_root(root), digest, now or datetime.now(timezone.utc),
-                          verify_all=True)
-        if not START <= day <= END:
+        meta, pages = _manifest(_root(root), digest,
+                                now or datetime.now(timezone.utc), verify_all=True)
+        start, end = _meta_window(meta)
+        count = len(pages)
+        if not start <= day <= end:
             return None
-        if page > COUNT:
+        if page > count:
             return {"state": "missing_page", "offers": [],
                     "message": "Šāda lapa bukletā nav pieejama."}
         return {
-            "state": "ready", "offers": [], "page": page, "page_count": COUNT,
+            "state": "ready", "offers": [], "page": page, "page_count": count,
             "image_url": _url(page, "normal"), "source_url": VIEWER,
             "store_name": "EDEKA Patzer · Eichwaldstraße 5–7, Dortmund-Wickede",
-            "valid_label": "02.11.2026–07.11.2026", "swipeable": True,
+            "valid_label": f"{start:%d.%m.%Y}–{end:%d.%m.%Y}", "swipeable": True,
             "pages": [
                 {"number": n, "href": _href(day, n), "image_url": _url(n, "normal"),
                  "zoom_image_url": _url(n, "large")} for n in range(1, len(pages) + 1)
             ],
             "previous_href": _href(day, page - 1) if page > 1 else None,
-            "next_href": _href(day, page + 1) if page < COUNT else None,
+            "next_href": _href(day, page + 1) if page < count else None,
         }
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         return dict(UNAVAILABLE)
@@ -180,12 +201,14 @@ def read_verified_edeka_booklet(day: date, page: int = 1, *, root=None,
 
 def read_verified_edeka_image(number: int, quality: str, *, root=None,
                               manifest_sha256=None, now=None):
-    if type(number) is not int or not 1 <= number <= COUNT or quality not in QUALITIES:
+    if type(number) is not int or not 1 <= number <= MAX_PAGES or quality not in QUALITIES:
         raise ValueError("Invalid EDEKA image selection")
     digest = _digest(manifest_sha256)
     if not digest:
         raise ValueError("EDEKA booklet not registered")
     directory = _root(root)
-    pages = _manifest(directory, digest, now or datetime.now(timezone.utc),
-                      verify_all=False)
+    _meta, pages = _manifest(directory, digest, now or datetime.now(timezone.utc),
+                             verify_all=False)
+    if number > len(pages):
+        raise ValueError("Invalid EDEKA image selection")
     return _asset(directory, number, quality, pages[number - 1][quality])
