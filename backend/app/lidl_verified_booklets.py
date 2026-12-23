@@ -23,13 +23,41 @@ STORE = "DE06664"
 ENTITY = "6664"
 CONTROL_REGION = "7"  # Selected-store cookie control; never a flyer route identity.
 REGION = "21"  # Week 45 observed in selected-store HTML; checked against first-party API.
+# First registered capture (week 45) identity, retained for historical
+# fixtures. Live verification no longer pins one week: the flyer identity,
+# slug and validity window are derived from the registered capture and
+# cross-checked between capture metadata, publisher API and viewer slug.
 FLYER_ID = "01a1770f-71cb-7322-ba85-b04b8c4bc460"
 SLUG_ID = "aktionsprospekt-02-11-2026-07-11-2026-84eded"
 START, END = date(2026, 11, 2), date(2026, 11, 7)
 QUALITIES = ("normal", "large")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
-SLUG = re.compile(r"aktionsprospekt-02-11-2026-07-11-2026-[a-z0-9]+\Z")
+SLUG = re.compile(
+    r"aktionsprospekt-(\d{2})-(\d{2})-(\d{4})-(\d{2})-(\d{2})-(\d{4})-[a-z0-9]+\Z"
+)
+
+
+def _slug_window(slug):
+    match = SLUG.fullmatch(slug) if isinstance(slug, str) else None
+    if match is None:
+        raise ValueError("Invalid Lidl flyer slug")
+    d1, m1, y1, d2, m2, y2 = (int(part) for part in match.groups())
+    try:
+        return date(y1, m1, d1), date(y2, m2, d2)
+    except ValueError as exc:
+        raise ValueError("Invalid Lidl flyer slug dates") from exc
+
+
+def _meta_window(meta):
+    try:
+        start = date.fromisoformat(meta["valid_from"])
+        end = date.fromisoformat(meta["valid_until"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Invalid capture validity window") from exc
+    if end < start or (end - start).days > 13:
+        raise ValueError("Invalid capture validity window")
+    return start, end
 MAX_MANIFEST = 256 * 1024
 MAX_API = 5 * 1024 * 1024
 MAX_HUB = 6 * 1024 * 1024
@@ -98,7 +126,9 @@ def _viewer(value):
     parsed = urlsplit(value)
     if (parsed.scheme != "https" or parsed.netloc != "www.lidl.de"
             or parsed.username or parsed.password or parsed.fragment
-            or not re.fullmatch(r"/l/prospekte/aktionsprospekt-02-11-2026-07-11-2026-[a-z0-9]+/ar/21/?", parsed.path)):
+            or not re.fullmatch(
+                r"/l/prospekte/aktionsprospekt-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-\d{4}"
+                r"-[a-z0-9]+/ar/" + REGION + r"/?", parsed.path)):
         raise ValueError("Wrong Lidl edition or regional viewer")
     return parsed
 
@@ -155,7 +185,9 @@ def _source(root, meta):
         raise ValueError("API source digest drift")
     viewer = _viewer(meta.get("viewer_url"))
     slug = viewer.path.split("/")[3]
-    if slug != SLUG_ID:
+    slug_start, slug_end = _slug_window(slug)
+    if (slug_start.isoformat() != meta.get("valid_from")
+            or slug_end.isoformat() != meta.get("valid_until")):
         raise ValueError("Different Lidl selected-store weekly edition")
     _api_url(meta.get("api_url"), slug)
     parser = _Links()
@@ -172,11 +204,11 @@ def _source(root, meta):
     flyer = payload.get("flyer")
     if not isinstance(flyer, dict):
         raise ValueError("Publisher flyer missing")
-    if (flyer.get("id") != FLYER_ID or flyer.get("id") != meta.get("source_flyer_id")
+    if (flyer.get("id") != meta.get("source_flyer_id")
             or not isinstance(flyer.get("regions"), list)
             or not {REGION, CONTROL_REGION}.issubset({str(x.get("code")) for x in flyer["regions"] if isinstance(x, dict)})
-            or flyer.get("offerStartDate") != START.isoformat()
-            or flyer.get("offerEndDate") != END.isoformat()
+            or flyer.get("offerStartDate") != meta.get("valid_from")
+            or flyer.get("offerEndDate") != meta.get("valid_until")
             or _viewer(flyer.get("flyerUrlAbsolute")).path != viewer.path):
         raise ValueError("No independent Lidl family-region flyer proof")
     pages = flyer.get("pages")
@@ -208,15 +240,15 @@ def _manifest(root, digest, clock, *, verify_all):
         "schema": SCHEMA, "retailer": "lidl", "store_external_id": STORE,
         "store_entity_id": ENTITY, "scope": "physical_store_family_original",
         "region": REGION, "control_region": CONTROL_REGION,
-        "source_page": HUB, "valid_from": START.isoformat(),
-        "valid_until": END.isoformat(), "state": "candidate_only_unregistered",
+        "source_page": HUB, "state": "candidate_only_unregistered",
         "publication_authorized": False, "pdf_retained": False,
     }
     if any(type(meta.get(k)) is not type(v) or meta.get(k) != v for k,v in expected.items()):
         raise ValueError("Invalid store or source identity")
     fid = meta.get("source_flyer_id")
-    if not isinstance(fid, str) or not UUID.fullmatch(fid) or fid != FLYER_ID:
+    if not isinstance(fid, str) or not UUID.fullmatch(fid):
         raise ValueError("Unbound flyer identity")
+    _meta_window(meta)
     for name in ("hub_html_sha256", "api_json_sha256"):
         v = meta.get(name)
         if not isinstance(v, str) or not SHA.fullmatch(v):
@@ -286,7 +318,8 @@ def read_verified_lidl_booklet(day: date, page: int = 1, *, root=None,
         return None
     try:
         rows, meta = _manifest(_root(root), digest, now or datetime.now(timezone.utc), verify_all=True)
-        if not START <= day <= END:
+        start, end = _meta_window(meta)
+        if not start <= day <= end:
             return None
         if page > len(rows):
             return {"state": "missing_page", "offers": [],
@@ -296,7 +329,7 @@ def read_verified_lidl_booklet(day: date, page: int = 1, *, root=None,
             "image_url": _url(page, "normal"),
             "source_url": meta["viewer_url"],
             "store_name": "Lidl · Husener Straße 44, 44319 Dortmund",
-            "valid_label": "02.11.2026–07.11.2026", "swipeable": True,
+            "valid_label": f"{start:%d.%m.%Y}–{end:%d.%m.%Y}", "swipeable": True,
             "pages": [
                 {"number": n, "href": _href(day, n), "image_url": _url(n, "normal"),
                  "zoom_image_url": _url(n, "large")} for n in range(1, len(rows)+1)

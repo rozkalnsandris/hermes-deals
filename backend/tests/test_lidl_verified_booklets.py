@@ -208,3 +208,88 @@ def test_expired_retention_blocks_both_pages_and_images(tmp_path):
     assert v.read_verified_lidl_booklet(DAY,root=root,manifest_sha256=digest,now=NOW+timedelta(days=38))["state"]=="unavailable"
     with pytest.raises(ValueError):
         v.read_verified_lidl_image(1,"normal",root=root,manifest_sha256=digest,now=NOW+timedelta(days=38))
+
+
+DEC_FLYER = "123e4567-e89b-12d3-a456-426614174000"
+DEC_SLUG = "aktionsprospekt-21-12-2026-26-12-2026-f8a97e"
+DEC_VIEWER = f"https://www.lidl.de/l/prospekte/{DEC_SLUG}/ar/21"
+DEC_API_URL = (
+    "https://endpoints.leaflets.schwarz/v4/flyer?"
+    f"version=4&flyer_identifier={DEC_SLUG}&client=lidl&region_id=21"
+)
+
+
+def dec_corpus(tmp_path):
+    root = tmp_path / "lidl-dec"
+    root.mkdir()
+    hub = f'<html><a href="{DEC_VIEWER}">Aktionsprospekt 21.12.2026 - 26.12.2026</a></html>'.encode()
+    api = {
+        "success": True, "version": 4,
+        "flyer": {
+            "id": DEC_FLYER, "regions": [{"code": "21"}, {"code": "7"}],
+            "offerStartDate": "2026-12-21", "offerEndDate": "2026-12-26",
+            "flyerUrlAbsolute": DEC_VIEWER,
+            "pages": [],
+        },
+    }
+    pages = []
+    for number in range(1, 3):
+        row = {"number": number}
+        page = {"number": number, "type": "STANDARD"}
+        for quality, field in (("normal", "image"), ("large", "zoom")):
+            folder = root / "pages" / quality
+            folder.mkdir(parents=True, exist_ok=True)
+            data = b"\xff\xd8\xff" + (f"dec{number}:{quality}".encode()*80) + b"\xff\xd9"
+            (folder / f"bk_{number:02d}.jpg").write_bytes(data)
+            url = src_url(number, quality, flyer=DEC_FLYER)
+            row[quality] = {
+                "path": f"pages/{quality}/bk_{number:02d}.jpg",
+                "source_url": url, "sha256": sha256(data).hexdigest(),
+                "bytes": len(data),
+            }
+            page[field] = url
+        api["flyer"]["pages"].append(page)
+        pages.append(row)
+    api_bytes = json.dumps(api, sort_keys=True).encode()
+    (root / "hub.html").write_bytes(hub)
+    (root / "api.json").write_bytes(api_bytes)
+    meta = {
+        "schema": v.SCHEMA, "retailer": "lidl",
+        "store_external_id": "DE06664", "store_entity_id": "6664",
+        "scope": "physical_store_family_original", "region": "21",
+        "control_region": "7",
+        "source_page": v.HUB, "api_url": DEC_API_URL,
+        "viewer_url": DEC_VIEWER, "source_flyer_id": DEC_FLYER,
+        "hub_html_sha256": sha256(hub).hexdigest(),
+        "api_json_sha256": sha256(api_bytes).hexdigest(),
+        "valid_from": "2026-12-21", "valid_until": "2026-12-26",
+        "state": "candidate_only_unregistered", "publication_authorized": False,
+        "pdf_retained": False, "page_count": 2, "pages": pages,
+        "observed_at": "2026-12-20T13:00:00+00:00",
+        "expires_at": "2027-01-19T13:00:00+00:00",
+    }
+    return root, meta
+
+
+def test_registered_capture_for_another_week_is_served(tmp_path):
+    # The reader must serve any properly registered weekly capture, not
+    # only the week that was current when the module was written.
+    root, meta = dec_corpus(tmp_path)
+    digest = register(root, meta)
+    out = v.read_verified_lidl_booklet(
+        date(2026, 12, 23), root=root, manifest_sha256=digest,
+        now=datetime(2026, 12, 23, tzinfo=timezone.utc))
+    assert out["state"] == "ready" and out["page_count"] == 2
+    assert out["valid_label"] == "21.12.2026–26.12.2026"
+    assert v.read_verified_lidl_booklet(
+        date(2026, 12, 27), root=root, manifest_sha256=digest,
+        now=datetime(2026, 12, 23, tzinfo=timezone.utc)) is None
+
+
+def test_meta_window_disagreeing_with_slug_fails_closed(tmp_path):
+    root, meta = dec_corpus(tmp_path)
+    meta["valid_until"] = "2026-12-27"
+    out = v.read_verified_lidl_booklet(
+        date(2026, 12, 23), root=root, manifest_sha256=register(root, meta),
+        now=datetime(2026, 12, 23, tzinfo=timezone.utc))
+    assert out["state"] == "unavailable"
