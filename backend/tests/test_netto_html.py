@@ -224,6 +224,51 @@ class NettoHtmlImportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'immutable evidence collision'):
             self.collect()
 
+    def test_v1_era_snapshot_replays_and_reads_under_current_parser(self):
+        from app.netto_html_collector import parse_pages, semantic
+        from app.netto_html_read import verified_html_rows
+        first = self.collect()
+        snapshot = self.db.scalar(select(SourceSnapshot))
+        # Rewrite the stored evidence exactly as parser era netto-html-v1
+        # would have written it: no parser_version in the manifest, the
+        # v1-profile fingerprint, v1 rows without reference prices.
+        manifest = json.loads(Path(snapshot.snapshot_path).read_text())
+        from datetime import datetime as _datetime
+        # verified_html_rows replays under its own production store
+        # identity, so the era fingerprint must be computed with it.
+        read_source = SourceConfig(
+            chain="netto", enabled=True, priority=1, url=LISTING_URL,
+            scope="family_primary_netto", notes="", keywords=(),
+            store_external_id="5659",
+            store_name="Netto Marken-Discount — Dortmund, Rauschenbuschstr. 1")
+        offers, rejected, _ = parse_pages(
+            self.pages, read_source, snapshot.id,
+            _datetime.fromisoformat(manifest["collected_at"]))
+        manifest.pop("parser_version", None)
+        # verified_html_rows binds its own production store identity.
+        manifest["store_name"] =             "Netto Marken-Discount — Dortmund, Rauschenbuschstr. 1"
+        manifest["semantic_sha256"] = semantic(
+            offers, rejected, profile="netto-html-v1")
+        raw = json.dumps(manifest).encode()
+        Path(snapshot.snapshot_path).write_bytes(raw)
+        from hashlib import sha256 as _sha256
+        snapshot.sha256 = _sha256(raw).hexdigest()
+        for row in self.db.scalars(select(OfferCandidateRecord)).all():
+            row.source_store_name =                 "Netto Marken-Discount — Dortmund, Rauschenbuschstr. 1"
+            row.parser_version = "netto-html-v1"
+            row.reference_price_eur = None
+            row.reference_price_kind = None
+        self.db.commit()
+        rows = verified_html_rows(self.db, snapshot)
+        self.assertEqual(len(rows), first.offers)
+        # The next collection must succeed and start a fresh snapshot
+        # instead of failing on the era boundary. It replays the v1
+        # snapshot under the same production store identity.
+        second = collect_html(
+            self.db, replace(SOURCE, store_name=read_source.store_name),
+            Path(self.tmp.name), 1, now=NOW)
+        self.assertNotEqual(second.snapshot_id, first.snapshot_id)
+
     def test_reordered_cards_reuse_existing_snapshot(self):
         first=self.collect()
         soup=BeautifulSoup(WEEK,'html.parser')
