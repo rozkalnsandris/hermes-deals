@@ -65,6 +65,8 @@ class WeeklyDealOut(BaseModel):
     package_text_raw: str | None
     price_eur: Decimal
     regular_price_eur: Decimal | None
+    reference_price_eur: Decimal | None = None
+    reference_price_kind: str | None = None
     unit_price_eur: Decimal | None
     unit_label: str | None
     pricing_mode: str | None = None
@@ -139,6 +141,8 @@ class WeeklyUiDealOut(BaseModel):
     package_text_raw: str | None = None
     price_eur: Decimal
     regular_price_eur: Decimal | None = None
+    reference_price_eur: Decimal | None = None
+    reference_price_kind: str | None = None
     unit_price_eur: Decimal | None = None
     unit_label: str | None = None
     pricing_mode: str | None = None
@@ -265,6 +269,8 @@ def _ordinary_output(
         package_text_raw=row.package_text_raw,
         price_eur=row.price_eur,
         regular_price_eur=row.regular_price_eur,
+        reference_price_eur=row.reference_price_eur,
+        reference_price_kind=row.reference_price_kind,
         unit_price_eur=row.unit_price_eur,
         unit_label=row.unit_label,
         pricing_mode=row.pricing_mode,

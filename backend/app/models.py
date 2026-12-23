@@ -69,6 +69,8 @@ class OfferCandidateRecord(Base):
     package_text_raw: Mapped[str | None] = mapped_column(String(255), nullable=True)
     price_eur: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     regular_price_eur: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    reference_price_eur: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    reference_price_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     unit_price_eur: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     unit_label: Mapped[str | None] = mapped_column(String(32), nullable=True)
     pricing_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)

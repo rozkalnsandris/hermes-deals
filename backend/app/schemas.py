@@ -31,6 +31,8 @@ class OfferCandidate(BaseModel):
 
     price_eur: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     regular_price_eur: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    reference_price_eur: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    reference_price_kind: str | None = Field(default=None, max_length=16)
     unit_price_eur: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=4)
     unit_label: str | None = None
     pricing_mode: str | None = None

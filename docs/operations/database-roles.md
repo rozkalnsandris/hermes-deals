@@ -28,6 +28,9 @@ not reachable from other containers.
   `/etc/rozkalns-simple-deployer/private/hermes-deals-admin.env`
   (root-only, not attached to any service).
 
+Note: values in these env files are quoted ();
+strip the quotes when extracting the URL for a shell command.
+
 ## Running a migration
 
 Production deploys never run migrations (see the release skill). When a
