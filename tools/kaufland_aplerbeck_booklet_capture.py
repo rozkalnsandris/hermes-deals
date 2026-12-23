@@ -234,9 +234,13 @@ def capture(*, open_url=urlopen, now=None):
                 "sha256": sha256(data).hexdigest(),
             }
         pages.append(row)
-    # The official publisher may rotate a shared alias. Fail closed on drift.
-    if _verify_store(_read(SOURCE, MAX_HTML, "text/html", open_url=open_url), viewer) != source_sha:
+    # The landing page furniture rotates between reads, so its raw bytes
+    # are not stable across a long capture; the binding facts must be:
+    # the same discovered flyer and the same store/viewer verification.
+    landing_again = _read(SOURCE, MAX_HTML, "text/html", open_url=open_url)
+    if _discover_identifier(unescape(landing_again.decode("utf-8", "strict"))) != identifier:
         raise ValueError("Kaufland market source rotated during capture")
+    _verify_store(landing_again, viewer)
     fresh_api = _read(api, MAX_JSON, "application/json", open_url=open_url)
     _verify_api(fresh_api, viewer)
     if fresh_api != api_raw:
