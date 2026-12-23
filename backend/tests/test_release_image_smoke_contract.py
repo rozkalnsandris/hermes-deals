@@ -48,7 +48,7 @@ def test_production_image_excludes_tests_and_pytest() -> None:
     assert "pytest" not in requirements
     assert "pytest==" not in runtime_lock
     assert "-r runtime-py313.txt" in ci_lock
-    assert "pytest==8.4.1" in ci_lock
+    assert "pytest==9.2.0" in ci_lock
     assert "-r locks/ci-py313.txt" in ci
     assert "ci-py311.txt" not in ci
     assert "python -m pytest -q" in ci
