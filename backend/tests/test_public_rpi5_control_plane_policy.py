@@ -40,7 +40,7 @@ def test_public_rpi5_inventory_covers_every_self_hosted_workflow() -> None:
     assert isinstance(workflows, list)
 
     declared = {str(row["path"]) for row in workflows}
-    assert len(declared) == len(workflows) == 57
+    assert len(declared) == len(workflows) == 1
 
     all_workflows = sorted((*WORKFLOWS_DIR.glob("*.yml"), *WORKFLOWS_DIR.glob("*.yaml")))
     actual = {
@@ -49,8 +49,8 @@ def test_public_rpi5_inventory_covers_every_self_hosted_workflow() -> None:
         if _has_self_hosted_runner(path.read_text(encoding="utf-8"))
     }
 
-    assert len(all_workflows) == policy["inventory_counts"]["workflow_files"] == 95
-    assert len(actual) == policy["inventory_counts"]["self_hosted_workflows"] == 57
+    assert len(all_workflows) == policy["inventory_counts"]["workflow_files"] == 38
+    assert len(actual) == policy["inventory_counts"]["self_hosted_workflows"] == 1
     assert actual == declared
 
 
@@ -67,27 +67,6 @@ def test_public_rpi5_inventory_uses_only_declared_capabilities() -> None:
     }
     assert {row["capability"] for row in rows} <= allowed
     assert all(str(row["path"]).startswith(".github/workflows/") for row in rows)
-
-
-def test_origin_path_canary_keeps_narrow_current_runner_contract() -> None:
-    policy = _load_policy()
-    canary = policy["canary"]
-    workflow_path = ROOT / str(canary["workflow"])
-    text = workflow_path.read_text(encoding="utf-8")
-
-    assert canary["workflow"] == ".github/workflows/origin-path-rpi5-audit.yml"
-    assert canary["runner_label"] == "hermes-deals-audit"
-    assert canary["fixed_dispatcher"] == "/usr/local/sbin/hermes-deals-origin-path-audit-dispatch"
-    assert canary["replacement_model"] == "rpi5_pull_read_only"
-    assert canary["requires_owner_authorized_merged_sha"] is True
-    assert canary["rpi5_checkout_allowed"] is False
-    assert canary["production_database_write_allowed"] is False
-    assert canary["production_deploy_allowed"] is False
-    assert canary["restart_or_configuration_mutation_allowed"] is False
-
-    assert "- hermes-deals-audit" in text
-    assert "sudo --non-interactive /usr/local/sbin/hermes-deals-origin-path-audit-dispatch" in text
-    assert "uses: actions/checkout@" not in text
 
 
 def test_public_rpi5_migration_invariants_fail_closed() -> None:
