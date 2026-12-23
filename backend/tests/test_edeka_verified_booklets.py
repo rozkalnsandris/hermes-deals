@@ -219,7 +219,7 @@ def dec_capture(tmp_path):
 def test_registered_capture_for_another_week_is_served(tmp_path):
     root, meta = dec_capture(tmp_path)
     digest = register(root, meta)
-    clock = datetime(2026, 12, 23, tzinfo=timezone.utc)
+    clock = datetime(2026, 12, 23, 13, tzinfo=timezone.utc)
     out = v.read_verified_edeka_booklet(
         date(2026, 12, 23), root=root, manifest_sha256=digest, now=clock)
     assert out["state"] == "ready" and out["page_count"] == 32
