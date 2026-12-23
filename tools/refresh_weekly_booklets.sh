@@ -42,11 +42,12 @@ recreate_api() {
     (cd "$COMPOSE_DIR" && sudo docker compose -f hermes-deals-household-enabled-api.yml up -d --force-recreate api >/dev/null 2>&1)
 }
 
-# --- self-update the dedicated runtime checkout to origin/main --------
+# The runtime checkout is synced to origin/main by the systemd unit's
+# ExecStartPre before this script starts. Do NOT sync from inside the
+# script: bash reads the script file incrementally, so replacing it
+# mid-run corrupts execution (observed 2026-12-23: the Kaufland section
+# was silently skipped after an in-script reset to a longer file).
 cd "$RUNTIME"
-git fetch --quiet origin main
-git checkout --quiet main
-git reset --hard --quiet origin/main
 log "runtime code: $(git log -1 --format=%h)"
 
 declare -A OLD_SHA NEW_SHA ARCHIVE CHANGED
@@ -72,18 +73,24 @@ install_retailer() {
     fi
     [ -n "$sha" ] || { log "$retailer: no manifest SHA in tool output"; return 1; }
 
-    # Skip when the installed edition is the same window with same pages.
+    # Skip when the installed capture is the same edition. Edition
+    # identity is the validity window, page count and flyer id: the
+    # Schwarz publisher re-exports flyers under rotating signed URLs and
+    # changing per-page content hashes even within one edition, so byte
+    # or URL comparison would reinstall the same booklet every run.
     if sudo test -f "$rawdir/capture.json" && python3 - "$outdir/capture.json" "$rawdir" <<'PYEOF'
 import json, subprocess, sys
 candidate = json.load(open(sys.argv[1]))
 raw = subprocess.run(["sudo", "cat", sys.argv[2] + "/capture.json"],
                      capture_output=True, text=True)
 installed = json.loads(raw.stdout)
-same_window = (candidate["valid_from"], candidate["valid_until"]) == \
-              (installed["valid_from"], installed["valid_until"])
-same_pages = [p["normal"]["sha256"] for p in candidate["pages"]] == \
-             [p["normal"]["sha256"] for p in installed["pages"]]
-sys.exit(0 if (same_window and same_pages) else 1)
+same_edition = (
+    (candidate["valid_from"], candidate["valid_until"])
+    == (installed["valid_from"], installed["valid_until"])
+    and candidate["page_count"] == installed["page_count"]
+    and candidate.get("source_flyer_id") == installed.get("source_flyer_id")
+)
+sys.exit(0 if same_edition else 1)
 PYEOF
     then
         log "$retailer: installed edition already current (${outdir##*/} matches)"
