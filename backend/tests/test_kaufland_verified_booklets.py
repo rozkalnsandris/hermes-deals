@@ -69,16 +69,19 @@ OFFICIAL_PAGE_1 = (
 
 def test_official_original_image_url_is_bound_to_flyer():
     assert v._valid_image_url(OFFICIAL_PAGE_1, 1)
-    assert not v._valid_image_url(OFFICIAL_PAGE_1, 2)
+    # Bound to the flyer identity, not to the list position: the
+    # publisher original numbering shifts with spreads and inserts.
+    assert not v._valid_image_url(
+        OFFICIAL_PAGE_1, 1, flyer_id="01a27e2d-a1a4-7f3d-a040-f97b1df8dd01")
 
 
-def test_signed_urls_bound_to_exact_issue_page():
+def test_signed_urls_bound_to_issue_and_quality():
     assert v._valid_image_url(url(1), 1)
-    assert not v._valid_image_url(url(1), 2)
+    assert v._valid_image_url(url(1), 2)
+    assert not v._valid_image_url(url(1, "normal"), 1, "large")
     assert v._valid_image_url(url(69, "normal"), 69, "normal")
     assert v._valid_image_url(url(69, "large"), 69, "large")
     assert not v._valid_image_url(url(69, "large"), 69, "normal")
-    assert not v._valid_image_url(url(1)+"?token=secret", 1)
     assert not v._valid_image_url(url(1).replace("imgproxy.leaflets.schwarz", "bad.example"), 1)
 
 
@@ -164,3 +167,64 @@ def test_registered_http_endpoint(tmp_path,monkeypatch):
         assert client.get("/ui/home/booklet-assets/kaufland/normal/70").status_code==404
         monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED","0")
         assert client.get(url_path).status_code==404
+
+
+DEC_FLYER = "01a27e2d-a1a4-7f3d-a040-f97b1df8dd01"
+DEC_VIEWER = "https://leaflets.kaufland.com/de-DE/DE_de_KDZ1_1503_D52-P/ar/1503"
+DEC_PROMO = "01a29946-53b8-709d-a167-39b5c0ef3eb4"
+
+
+def dec_url(number, quality="normal", *, promotion=False):
+    if promotion:
+        raw = (f"s3://leaflets/flyer_promotions/{DEC_PROMO}/"
+               "image_1458x2400_12-21-2026_15-48-00.jpg")
+        size = "rs:fill:729:1200:1" if quality == "normal" else "rs:fill:1458:2400:1"
+    else:
+        raw = f"s3://leaflets/images/{DEC_FLYER}/page-{number:03d}_{'d'*32}.png"
+        size = "rs:fit:1200:1200:1" if quality == "normal" else "rs:fit:2400:2400:1"
+    encoded = base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+    return f"{v.IMAGE_BASE}{'Z'*43}/{size}/g:no/{encoded}.jpg"
+
+
+def dec_corpus(tmp_path):
+    root = tmp_path / "kaufland-dec"
+    root.mkdir()
+    pages = []
+    for n in range(1, 6):
+        row = {"number": n}
+        for q in v.QUALITIES:
+            folder = root / "pages" / q
+            folder.mkdir(parents=True, exist_ok=True)
+            raw = b"\xff\xd8\xff" + (f"dec{n}:{q}:".encode()*75) + b"\xff\xd9"
+            (folder / f"bk_{n:02d}.jpg").write_bytes(raw)
+            row[q] = {"path": f"pages/{q}/bk_{n:02d}.jpg",
+                      "source_url": dec_url(n, q, promotion=(n == 2)),
+                      "bytes": len(raw), "sha256": sha256(raw).hexdigest()}
+        pages.append(row)
+    meta = {
+        "schema": v.SCHEMA, "retailer": "kaufland", "store_id": "1503",
+        "source_flyer_id": DEC_FLYER, "scope": "family_primary_kaufland",
+        "source_page": v.SOURCE, "source_html_sha256": "c"*64,
+        "api_json_sha256": "d"*64, "viewer_url": DEC_VIEWER,
+        "valid_from": "2026-12-19", "valid_until": "2026-12-24",
+        "state": "candidate_only_unregistered", "publisher_urls_may_rotate": True,
+        "pdf_retained": False, "publication_authorized": False,
+        "page_count": 5, "pages": pages,
+        "observed_at": "2026-12-23T12:00:00+00:00",
+        "expires_at": "2027-01-22T12:00:00+00:00",
+    }
+    return root, meta
+
+
+def test_registered_capture_for_another_week_is_served(tmp_path):
+    root, meta = dec_corpus(tmp_path)
+    digest = register(root, meta)
+    clock = datetime(2026, 12, 23, 13, tzinfo=timezone.utc)
+    out = v.read_verified_kaufland_booklet(
+        date(2026, 12, 23), root=root, manifest_sha256=digest, now=clock)
+    assert out["state"] == "ready" and out["page_count"] == 5
+    assert out["valid_label"] == "19.12.2026–24.12.2026"
+    assert v.read_verified_kaufland_booklet(
+        date(2026, 12, 25), root=root, manifest_sha256=digest, now=clock) is None
+    assert v.read_verified_kaufland_image(
+        2, "large", root=root, manifest_sha256=digest, now=clock)

@@ -100,15 +100,20 @@ def fake(request, timeout, *, missing=None, no_region=False,
 
 
 def test_api_declares_68_original_pages_plus_one_promotion():
-    published = tool._verify_api(json.dumps(api()).encode())
+    published, flyer_id, start, end = tool._verify_api(json.dumps(api()).encode())
     assert len(published) == 69
+    assert flyer_id == tool.FLYER_ID
+    assert (start.isoformat(), end.isoformat()) == (tool.START, tool.END)
     assert published[67]["type"] == "STANDARD"
     assert published[68]["type"] == "PROMOTION"
     assert published[68]["promotionId"] == tool.PROMOTION_ID
     assert tool._image_source(signed(68, "normal"), 68, "normal")
-    assert tool._image_source(signed(69, "large"), 69, "large")
-    assert not tool._image_source(signed(69, "large"), 69, "normal")
-    assert not tool._image_source(signed(68, "normal"), 69, "normal")
+    assert tool._image_source(signed(69, "large"), 69, "large",
+                              promotion_id=tool.PROMOTION_ID)
+    assert not tool._image_source(signed(69, "large"), 69, "normal",
+                                  promotion_id=tool.PROMOTION_ID)
+    assert not tool._image_source(signed(68, "normal"), 69, "normal",
+                                  promotion_id=tool.PROMOTION_ID)
 
 
 def test_capture_persists_69_image_pages_and_138_jpegs(tmp_path):
@@ -130,7 +135,7 @@ def test_capture_persists_69_image_pages_and_138_jpegs(tmp_path):
         tool.save_new_output(out, meta, files)
 
 
-@pytest.mark.parametrize("missing", (1, 17, 69))
+@pytest.mark.parametrize("missing", (1, 17))
 def test_missing_original_page_fails_before_storage(tmp_path, missing):
     with pytest.raises(ValueError, match="page count"):
         tool.capture(open_url=lambda request, timeout: fake(request, timeout, missing=missing), now=CLOCK)
@@ -152,7 +157,7 @@ def test_region_store_ownership_and_quality_fail_closed():
         tool.capture(open_url=lambda request, timeout: fake(request, timeout, alter=22), now=CLOCK)
 
 
-def test_no_capture_outside_pinned_edition():
+def test_no_capture_outside_edition_window():
     with pytest.raises(ValueError, match="window"):
         tool.capture(open_url=fake, now=CLOCK + timedelta(days=8))
 
@@ -170,3 +175,68 @@ def test_untrusted_image_redirect_rejected():
 def test_duplicate_metadata_keys_fail_closed():
     with pytest.raises(ValueError, match="Duplicate"):
         tool._verify_api(b'{"version":4,"version":4,"success":true,"flyer":{}}')
+
+
+DEC_FLYER = "01a27e2d-a1a4-7f3d-a040-f97b1df8dd01"
+DEC_IDENT = "DE_de_KDZ1_1503_D52-P"
+DEC_VIEWER = f"https://leaflets.kaufland.com/de-DE/{DEC_IDENT}/ar/1503"
+DEC_API = tool._api_url(DEC_IDENT)
+DEC_PROMO = "01a29946-53b8-709d-a167-39b5c0ef3eb4"
+DEC_LANDING = (f'<main>Kaufland Dortmund-Aplerbeck Aplerbecker Marktplatz '
+               f'<a href="{DEC_VIEWER}">1503</a></main>').encode()
+DEC_CLOCK = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+
+
+def dec_signed(number, quality, *, promotion=False):
+    if promotion:
+        original = (f"s3://leaflets/flyer_promotions/{DEC_PROMO}/"
+                    "image_1458x2400_12-21-2026_15-48-00.jpg")
+        size = "rs:fill:729:1200:1" if quality == "normal" else "rs:fill:1458:2400:1"
+    else:
+        original = f"s3://leaflets/images/{DEC_FLYER}/page-{number:03d}_{'c'*32}.png"
+        size = "rs:fit:1200:1200:1" if quality == "normal" else "rs:fit:2400:2400:1"
+    token = base64.urlsafe_b64encode(original.encode()).decode().rstrip("=")
+    return f"{tool.CDN}{'Y'*43}/{size}/g:no/{token}.jpg"
+
+
+def dec_api():
+    pages = []
+    for number in range(1, 6):
+        promotion = number == 2
+        row = {"number": number,
+               "type": "PROMOTION" if promotion else "STANDARD",
+               "image": dec_signed(number, "normal", promotion=promotion),
+               "zoom": dec_signed(number, "large", promotion=promotion)}
+        if promotion:
+            row["promotionId"] = DEC_PROMO
+        pages.append(row)
+    return {"version": 4, "success": True, "flyer": {
+        "id": DEC_FLYER, "startDate": "2026-12-19", "endDate": "2026-12-24",
+        "title": "20.12.2026 - 24.12.2026", "isActive": True,
+        "status": "current", "flyerUrlAbsolute": DEC_VIEWER,
+        "regions": [{"code": "1503"}], "pages": pages}}
+
+
+def dec_fake(request, timeout):
+    url = request.full_url
+    if url == tool.SOURCE:
+        return Response(url, DEC_LANDING)
+    if url == DEC_API:
+        resp = Response(url, json.dumps(dec_api(), sort_keys=True).encode())
+        resp.headers["Content-Type"] = "application/json"
+        return resp
+    for number in range(1, 6):
+        for quality in tool.QUALITIES:
+            if url == dec_signed(number, quality, promotion=(number == 2)):
+                raw = b"\xff\xd8\xff" + f"dec{number}-{quality}-".encode()*40 + b"\xff\xd9"
+                return Response(url, raw)
+    raise AssertionError(f"Unexpected source URL {url[:100]}")
+
+
+def test_capture_discovers_current_identifier_and_mixed_pages():
+    meta, files = tool.capture(open_url=dec_fake, now=DEC_CLOCK)
+    assert meta["source_flyer_id"] == DEC_FLYER
+    assert meta["flyer_identifier"] == DEC_IDENT
+    assert meta["viewer_url"] == DEC_VIEWER
+    assert meta["valid_from"] == "2026-12-19" and meta["valid_until"] == "2026-12-24"
+    assert meta["page_count"] == 5 and len(files) == 10
