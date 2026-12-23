@@ -3,8 +3,8 @@
 This code does NOT run from the API, cron, workflows or a collector.
 EDEKA's normal/large image URLs are unversioned and can rotate weekly:
 NEVER publish those mutable URLs as a verified historical publication.
-Capture the 34 explicitly pinned original pages, bind SHA256 and retain <=30 days.
-The publisher's total page count is not independently proven by this capture.
+Capture the current week's original pages (count discovered from the
+publisher at capture time), bind SHA256 and retain <=30 days.
 """
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -15,13 +15,14 @@ import json
 import os
 from pathlib import Path
 import re
+from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 MARKET = "071897"
-WEEK_FROM = "2026-11-02"
-WEEK_UNTIL = "2026-11-07"
-PAGES = 34
+MAX_PAGES = 200
+MIN_PAGES = 4
 SOURCE = "https://www.edeka.de/maerkte/071897/prospekte/"
 VIEWER = "https://blaetterkatalog.edeka.de/RHEINRUHR/1897/index.html"
 ASSET_BASE = "https://blaetterkatalog.edeka.de/RHEINRUHR/1897/blaetterkatalog/"
@@ -33,7 +34,7 @@ HEADER = {"User-Agent": "Hermes-Deals-EDEKA-first-party-evidence/1", "Accept-Lan
 
 
 def image_url(page, quality):
-    if type(page) is not int or not 1 <= page <= PAGES or quality not in QUALITIES:
+    if type(page) is not int or not 1 <= page <= MAX_PAGES or quality not in QUALITIES:
         raise ValueError("Untrusted EDEKA page request")
     return f"{ASSET_BASE}{quality}/bk_{page}.jpg"
 
@@ -87,14 +88,26 @@ def _verify_landing(raw):
     if VIEWER not in parser.sources or parser.sources.count(VIEWER) != 1:
         raise ValueError("EDEKA Patzer weekly viewer not uniquely identified")
     if (not re.search(r"EDEKA\s+Patzer", doc, re.IGNORECASE)
-            or "071897" not in doc
-            or WEEK_FROM[-2:] != "02"):
+            or "071897" not in doc):
         raise ValueError("Unbound EDEKA market")
-    # All three values are required: a date pair and its weekly header.
-    if not ("02.11.2026" in doc and "07.11.2026" in doc
-            and re.search(r"Gültig\s+vom", re.sub(r"<[^>]+>", " ", doc), re.IGNORECASE)):
+    # The validity window is read from the landing page's own weekly
+    # header; a weekly edition spans at most 6 days (Mon-Sat).
+    text = re.sub(r"<[^>]+>", " ", doc)
+    match = re.search(
+        r"Gültig\s+vom\s+(\d{2})\.(\d{2})\.(\d{4})\s*"
+        r"(?:bis(?:\s+zum)?|–|-)\s*(\d{2})\.(\d{2})\.(\d{4})",
+        text, re.IGNORECASE)
+    if not match:
         raise ValueError("EDEKA week validity not proven")
-    return sha256(raw).hexdigest()
+    d1, m1, y1, d2, m2, y2 = (int(part) for part in match.groups())
+    try:
+        from datetime import date as _date
+        valid_from, valid_until = _date(y1, m1, d1), _date(y2, m2, d2)
+    except ValueError as exc:
+        raise ValueError("EDEKA week validity not proven") from exc
+    if valid_until < valid_from or (valid_until - valid_from).days > 6:
+        raise ValueError("EDEKA week validity not proven")
+    return sha256(raw).hexdigest(), valid_from, valid_until
 
 
 def capture(*, open_url=urlopen, now=None):
@@ -103,31 +116,48 @@ def capture(*, open_url=urlopen, now=None):
     if clock.tzinfo is None or clock.utcoffset() is None:
         raise ValueError("UTC-aware capture timestamp required")
     clock = clock.astimezone(timezone.utc)
-    if not datetime(2026, 11, 1, tzinfo=timezone.utc) <= clock < datetime(2026, 11, 8, tzinfo=timezone.utc):
-        raise ValueError("Pinned edition capture window has ended")
     landing = _read(SOURCE, MAX_HTML, "text/html", open_url=open_url)
-    landing_sha = _verify_landing(landing)
+    landing_sha, valid_from, valid_until = _verify_landing(landing)
+    today = clock.astimezone(ZoneInfo("Europe/Berlin")).date()
+    if today > valid_until:
+        raise ValueError("Edition capture window has ended")
+    if today < valid_from - timedelta(days=1):
+        raise ValueError("Edition capture window has not started")
     files = {}
     pages = []
     total = 0
-    for number in range(1, PAGES + 1):
-        item = {"number": number}
+    number = 0
+    while number < MAX_PAGES:
+        candidate = number + 1
+        try:
+            first = _read(image_url(candidate, "normal"), MAX_IMAGE,
+                          "image/jpeg", open_url=open_url)
+        except HTTPError as exc:
+            if exc.code in (403, 404):
+                break
+            raise
+        item = {"number": candidate}
         for quality in QUALITIES:
-            url = image_url(number, quality)
-            raw = _read(url, MAX_IMAGE, "image/jpeg", open_url=open_url)
+            url = image_url(candidate, quality)
+            raw = first if quality == "normal" else _read(
+                url, MAX_IMAGE, "image/jpeg", open_url=open_url)
             total += len(raw)
             if total > MAX_TOTAL:
                 raise ValueError("Unbounded EDEKA source capture")
-            rel = f"pages/{quality}/bk_{number:02d}.jpg"
+            rel = f"pages/{quality}/bk_{candidate:02d}.jpg"
             files[rel] = raw
             item[quality] = {
                 "source_url": url, "path": rel,
                 "bytes": len(raw), "sha256": sha256(raw).hexdigest(),
             }
         pages.append(item)
+        number = candidate
+    if number < MIN_PAGES:
+        raise ValueError("EDEKA source page coverage implausible")
+    page_count = number
     # The unversioned publisher path may change during the crawl.
     # Recheck both covers at the end; no mixed edition is released on drift.
-    for number in (1, PAGES):
+    for number in (1, page_count):
         for quality in QUALITIES:
             rel = f"pages/{quality}/bk_{number:02d}.jpg"
             if _read(image_url(number, quality), MAX_IMAGE, "image/jpeg", open_url=open_url) != files[rel]:
@@ -137,8 +167,8 @@ def capture(*, open_url=urlopen, now=None):
         "retailer": "edeka", "public_market_code": MARKET,
         "source_market_id": "587881", "scope": "family_primary_edeka",
         "source_page": SOURCE, "source_html_sha256": landing_sha,
-        "viewer_url": VIEWER, "valid_from": WEEK_FROM,
-        "valid_until": WEEK_UNTIL, "page_count": PAGES, "pages": pages,
+        "viewer_url": VIEWER, "valid_from": valid_from.isoformat(),
+        "valid_until": valid_until.isoformat(), "page_count": page_count, "pages": pages,
         "observed_at": clock.isoformat(),
         "expires_at": (clock + timedelta(days=30)).isoformat(),
         "state": "candidate_only_unregistered",
@@ -158,7 +188,7 @@ def save_new_output(directory, meta, files):
         raise ValueError("Unsafe or existing capture destination")
     if set(files) != {
         f"pages/{quality}/bk_{page:02d}.jpg"
-        for page in range(1, PAGES + 1) for quality in QUALITIES
+        for page in range(1, meta["page_count"] + 1) for quality in QUALITIES
     }:
         raise ValueError("Incomplete or unexpected captured file set")
     for info in meta["pages"]:
@@ -184,14 +214,14 @@ def save_new_output(directory, meta, files):
         file.write(manifest_raw)
         file.flush()
         os.fsync(file.fileno())
-    print("EDeka_CAPTURE_DIR=" + str(directory))
+    print("EDEKA_CAPTURE_DIR=" + str(directory))
     print("EDEKA_CAPTURE_MANIFEST_SHA256=" + sha256(manifest_raw).hexdigest())
-    print("EDEKA_PAGES_CAPTURED=34 IMAGE_FILES=68")
+    print(f"EDEKA_PAGES_CAPTURED={meta['page_count']} IMAGE_FILES={2 * meta['page_count']}")
     print("ACTIVATION=NOT_PERFORMED DB=UNCHANGED DEPLOY=UNCHANGED")
 
 
 def main():
-    ap = argparse.ArgumentParser(description="EDEKA Patzer candidate-only 34-page first-party capture")
+    ap = argparse.ArgumentParser(description="EDEKA Patzer candidate-only weekly first-party capture")
     ap.add_argument("--output-dir", type=Path, required=True,
                     help="Absolute, new, exclusive owner-authorized capture directory")
     args = ap.parse_args()
