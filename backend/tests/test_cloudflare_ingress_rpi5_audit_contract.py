@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -177,7 +178,9 @@ def test_directory_mount_config_is_read_without_exporting_mount_path(tmp_path: P
         "/etc/cloudflared/config.yml",
     )
     assert status == "ok"
-    assert raw and "deals.rozkalns.net" in raw
+    assert raw
+    hosts = set(re.findall(r"[a-z0-9.-]+\.[a-z]{2,}", raw))
+    assert "deals.rozkalns.net" in hosts
 
 def test_collector_never_exports_sensitive_runtime_surfaces() -> None:
     text = read(COLLECTOR)

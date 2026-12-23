@@ -24,9 +24,30 @@ export function activeFilterLabels(state, sortLabel = state.sort) {
 export function renderFilterSummary(state, { onReset, sortLabel = state.sort } = {}) {
   const labels = activeFilterLabels(state, sortLabel);
   const target = $("filterSummary");
-  target.innerHTML = labels.length
-    ? `<span class="filter-label">Aktīvie filtri</span>${labels.map((label) => `<span class="filter-token">${esc(label)}</span>`).join("")}<button class="reset-filters" id="resetFilters" type="button">Notīrīt filtrus</button>`
-    : '<span class="muted">Nav papildu filtru.</span>';
+  target.replaceChildren();
+  if (labels.length) {
+    const heading = document.createElement("span");
+    heading.className = "filter-label";
+    heading.textContent = "Aktīvie filtri";
+    target.append(heading);
+    for (const label of labels) {
+      const token = document.createElement("span");
+      token.className = "filter-token";
+      token.textContent = label;
+      target.append(token);
+    }
+    const reset = document.createElement("button");
+    reset.className = "reset-filters";
+    reset.id = "resetFilters";
+    reset.type = "button";
+    reset.textContent = "Notīrīt filtrus";
+    target.append(reset);
+  } else {
+    const muted = document.createElement("span");
+    muted.className = "muted";
+    muted.textContent = "Nav papildu filtru.";
+    target.append(muted);
+  }
   $("resetFilters")?.addEventListener("click", onReset);
   const count = $("activeFilterCount");
   if (count) count.textContent = `${labels.length} aktīvi`;

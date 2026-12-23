@@ -82,7 +82,10 @@ def safe_root_file(path: Path, mode: int) -> None:
     require(regular_file(path, uid=0, gid=0, mode=mode), f"unsafe root-owned file: {path.name}")
 
 
-def run(argv: list[str], *, timeout: int = 120, input_bytes: bytes | None = None, check: bool = True) -> subprocess.CompletedProcess[bytes]:
+def run(argv: list[str], *, timeout: int = 120, input_bytes: bytes | None = None, check: bool = True, env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[bytes]:
+    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+    if env_extra:
+        env.update(env_extra)
     result = subprocess.run(
         argv,
         input=input_bytes,
@@ -91,7 +94,7 @@ def run(argv: list[str], *, timeout: int = 120, input_bytes: bytes | None = None
         stderr=subprocess.PIPE,
         check=False,
         timeout=timeout,
-        env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"},
+        env=env,
     )
     if check:
         require(result.returncode == 0, f"fixed command failed: {Path(argv[0]).name}")
@@ -353,16 +356,11 @@ def create_backup(db_id: str, db_inspect: Mapping[str, Any], target_sha: str, op
     fd = os.open(final, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         os.fchown(fd, 0, 0)
-        with tempfile.TemporaryDirectory(prefix="edeka-canary-backup-env-", dir="/var/tmp") as env_dir_name:
-            env_path = Path(env_dir_name) / "backup.env"
-            env_path.write_text(f"{secret_key}={db_secret}\n", encoding="utf-8")
-            os.chown(env_path, 0, 0)
-            os.chmod(env_path, 0o600)
-            dump = run([
-                "/usr/bin/docker", "exec", "--env-file", str(env_path), db_id,
-                "pg_dump", "--format=custom", "--no-owner", "--no-acl",
-                "--username", db_user, "--dbname", db_name,
-            ], timeout=300)
+        dump = run([
+            "/usr/bin/docker", "exec", "--env", secret_key, db_id,
+            "pg_dump", "--format=custom", "--no-owner", "--no-acl",
+            "--username", db_user, "--dbname", db_name,
+        ], timeout=300, env_extra={secret_key: db_secret})
         require(len(dump.stdout) > 1024, "database backup unexpectedly small")
         os.write(fd, dump.stdout)
         os.fsync(fd)

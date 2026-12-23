@@ -215,6 +215,8 @@ def _secure_html(response):
 
 
 def finish(response, request, token):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token or ""):
+        token = token_urlsafe(32)
     response.set_cookie(cookie_name(request), token, httponly=True, secure=public_origin(request).startswith("https:"),
                         samesite="strict", max_age=86400, path="/")
     return _secure_html(response)

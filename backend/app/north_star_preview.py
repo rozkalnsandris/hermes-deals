@@ -4,6 +4,7 @@ No production application import, database connection, collector or network data
 Ephemeral session memory is for this preview only, never a production state store.
 """
 import hmac
+import re
 from datetime import date
 from pathlib import Path
 from secrets import token_urlsafe
@@ -45,6 +46,8 @@ def session_for(request):
 
 
 def finish(response, session_id):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", session_id or ""):
+        session_id = token_urlsafe(32)
     response.set_cookie(COOKIE, session_id, httponly=True, samesite="strict", max_age=SESSION_TTL)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
