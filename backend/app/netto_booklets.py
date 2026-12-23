@@ -25,6 +25,22 @@ STRATEGIES = (
     "netto_store_page_plus_current_prospect_pdf_v3",
 )
 STORE = "5659"
+
+_WEEKDAY_PREFIX = re.compile(
+    r"^(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonnabend|Sonntag),?\s*",
+    re.IGNORECASE,
+)
+
+
+def _validity_text_key(value) -> str:
+    """Compare validity text without a leading weekday name.
+
+    Older captures recorded the range as matched by the Montag/Samstag-only
+    pattern (a leading Donnerstag was never part of the match); the
+    generalized pattern now includes it. The dates themselves are compared
+    separately and exactly, so the weekday prefix is not identity.
+    """
+    return _WEEKDAY_PREFIX.sub("", " ".join(str(value).split()))
 MAX_JSON = 2 * 1024 * 1024
 _TEASER_STARTS_CACHE_LIMIT = 8
 # Cache only the derived result, never unverified source bytes or household data.
@@ -188,7 +204,7 @@ def _html_teaser_link(db, day, cutoff, page):
                     or end > teaser_start + timedelta(days=14)
                     or record["valid_from"] != start.isoformat()
                     or record["valid_until"] != end.isoformat()
-                    or record["validity_text"] != text):
+                    or _validity_text_key(record["validity_text"]) != _validity_text_key(text)):
                 raise ValueError("Netto publication validity mismatch")
             group = extract_netto_group_slug(viewer.decode("utf-8", errors="replace"))
             if (not isinstance(group, str)
