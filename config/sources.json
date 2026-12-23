@@ -22,15 +22,17 @@
       "chain": "lidl",
       "enabled": true,
       "priority": 1,
-      "url": "https://www.lidl.de/c/whatsapp-prospekte",
-      "scope": "national_offers_entry",
-      "notes": "Expected to be the highest-risk collector. Phase 1 measures direct HTTP accessibility before deciding JSON/HTML/Playwright strategy.",
+      "url": "https://www.lidl.de/c/online-prospekte/s10005610/",
+      "scope": "physical_store_family_original",
+      "notes": "Family Lidl DE06664 (Husener Str. 44, Dortmund). Offers are parsed from the official flyer PDF text layer via the selected-store hub discovery (region 21); the flyer API carries no structured in-store offers.",
       "keywords": [
         "Angebote",
         "Lidl",
         "Diese Woche",
         "Lidl Plus"
-      ]
+      ],
+      "store_external_id": "DE06664",
+      "store_name": "Lidl — Dortmund, Husener Str. 44"
     },
     {
       "chain": "aldi_nord",

@@ -143,6 +143,21 @@ def _collect_aldi_nord(min_offers: int) -> int:
 
 
 
+def _collect_lidl(min_offers: int) -> int:
+    from app.lidl_flyer_collector import collect_lidl
+
+    source = _source_by_name("lidl")
+    with SessionLocal() as db:
+        print(f"[collect] lidl flyer discovery for store {source.store_external_id}", flush=True)
+        results = collect_lidl(db, source, get_settings().raw_snapshot_dir, min_offers)
+        for result in results:
+            print(
+                f"[collect] lidl target={result.target} offers={result.offers} "
+                f"saved={result.saved} snapshot={result.snapshot_id}"
+            )
+    return 0
+
+
 def _collect_kaufland(min_offers: int) -> int:
     from app.parsers.kaufland import KauflandParserContext, parse_kaufland_snapshot
 
@@ -774,7 +789,7 @@ def main() -> int:
     sub.add_parser("persist-lidl-strict-ready", help="Persist only the real-snapshot, math-verified strict-ready Lidl subset with deterministic idempotence gates")
 
     collect = sub.add_parser("collect", help="Fetch, parse, validate and persist retailer offers")
-    collect.add_argument("--source", required=True, choices=["netto", "aldi_nord", "edeka", "kaufland"])
+    collect.add_argument("--source", required=True, choices=["netto", "aldi_nord", "edeka", "kaufland", "lidl"])
     collect.add_argument("--min-offers", type=int, default=10)
 
     args = parser.parse_args()
@@ -809,6 +824,8 @@ def main() -> int:
             return _collect_edeka(max(args.min_offers, 1))
         if args.command == "collect" and args.source == "kaufland":
             return _collect_kaufland(max(args.min_offers, 1))
+        if args.command == "collect" and args.source == "lidl":
+            return _collect_lidl(max(args.min_offers, 1))
     except Exception as exc:
         print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
