@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 from urllib.parse import urlencode, quote, urljoin, urlsplit
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 from app import lidl_verified_booklets as v
 
@@ -22,10 +23,8 @@ REGION = v.REGION
 CONTROL_REGION = v.CONTROL_REGION
 ENTITY = v.ENTITY
 API_BASE = "https://endpoints.leaflets.schwarz/v4/flyer"
-DATE_FROM = v.START.isoformat()
-DATE_TO = v.END.isoformat()
 MAX_TOTAL = v.MAX_TOTAL
-EXPECTED_SLUG = re.compile(r"aktionsprospekt-02-11-2026-07-11-2026-[a-z0-9]+\Z")
+EXPECTED_SLUG = v.SLUG
 
 # The prior canonical source discovery's exact selected-store cookie format.
 STORE_COOKIE = quote(
@@ -63,7 +62,7 @@ def _get(url, maximum, mime, *, opener=urlopen):
     return data
 
 
-def _selected_viewer(hub):
+def _selected_viewer(hub,today):
     parser=v._Links()
     parser.feed(hub.decode("utf-8", "strict"))
     viewers={}
@@ -76,13 +75,19 @@ def _selected_viewer(hub):
         slug=parsed.path.split("/")[3]
         if not EXPECTED_SLUG.fullmatch(slug):
             continue
-        viewers[parsed.path]=url
-    if len(viewers)!=1:
-        raise ValueError("Selected-store hub did not confirm one exact region-21 weekly flyer")
-    selected=next(iter(viewers.values()))
-    if v._viewer(selected).path.split("/")[3] != v.SLUG_ID:
-        raise ValueError("Selected-store weekly source identity differs from witnessed issue")
-    return selected
+        try:
+            start,end=v._slug_window(slug)
+        except ValueError:
+            continue
+        viewers[parsed.path]=(url,start,end)
+    current=[item for item in viewers.values() if item[1] <= today <= item[2]]
+    upcoming=[item for item in viewers.values()
+              if today < item[1] <= today+timedelta(days=7)]
+    pool=current or upcoming
+    if not pool:
+        raise ValueError("Selected-store hub offers no flyer for the capture week")
+    pool.sort(key=lambda item:(item[1],item[2]))
+    return pool[0][0]
 
 
 def _publisher(raw, viewer, api_url):
@@ -93,14 +98,16 @@ def _publisher(raw, viewer, api_url):
     if not isinstance(flyer,dict):
         raise ValueError("Missing official source flyer")
     fid=flyer.get("id")
-    if not isinstance(fid,str) or not v.UUID.fullmatch(fid) or fid!=v.FLYER_ID:
+    if not isinstance(fid,str) or not v.UUID.fullmatch(fid):
         raise ValueError("Invalid official flyer identity")
-    if (flyer.get("offerStartDate")!=DATE_FROM or flyer.get("offerEndDate")!=DATE_TO
+    slug=v._viewer(viewer).path.split("/")[3]
+    slug_start,slug_end=v._slug_window(slug)
+    if (flyer.get("offerStartDate")!=slug_start.isoformat()
+        or flyer.get("offerEndDate")!=slug_end.isoformat()
         or not isinstance(flyer.get("regions"),list)
         or not {REGION,CONTROL_REGION}.issubset({str(row.get("code")) for row in flyer["regions"] if isinstance(row,dict)})
         or v._viewer(flyer.get("flyerUrlAbsolute")).path!=v._viewer(viewer).path):
         raise ValueError("Wrong Lidl edition/store-region or generic region-0 source")
-    slug=v._viewer(viewer).path.split("/")[3]
     v._api_url(api_url,slug)
     pages=flyer.get("pages")
     if not isinstance(pages,list) or not 1<=len(pages)<=v.MAX_PAGES:
@@ -112,7 +119,7 @@ def _publisher(raw, viewer, api_url):
         for quality,field in (("normal","image"),("large","zoom")):
             if not v._image_source(row.get(field),n,quality,fid):
                 raise ValueError("Missing signed original image provenance")
-    return fid,pages
+    return fid,pages,slug_start,slug_end
 
 
 def capture(*, opener=urlopen, now=None):
@@ -120,15 +127,14 @@ def capture(*, opener=urlopen, now=None):
     if clock.tzinfo is None or clock.utcoffset() is None:
         raise ValueError("Timezone-aware capture clock required")
     clock=clock.astimezone(timezone.utc)
-    if not datetime(2026,11,1,tzinfo=timezone.utc)<=clock<datetime(2026,11,8,tzinfo=timezone.utc):
-        raise ValueError("Pinned source week no longer current")
+    today=clock.astimezone(ZoneInfo("Europe/Berlin")).date()
     hub=_get(HUB,v.MAX_HUB,"text/html",opener=opener)
-    viewer=_selected_viewer(hub)
+    viewer=_selected_viewer(hub,today)
     _get(viewer, v.MAX_HUB, "text/html", opener=opener)
     slug=v._viewer(viewer).path.split("/")[3]
     api_url=API_BASE+"?"+urlencode({"version":"4","flyer_identifier":slug,"client":"lidl","region_id":REGION})
     api=_get(api_url,v.MAX_API,"application/json",opener=opener)
-    flyer_id,published=_publisher(api,viewer,api_url)
+    flyer_id,published,valid_from,valid_until=_publisher(api,viewer,api_url)
     assets={}
     rows=[]
     total=0
@@ -149,8 +155,9 @@ def capture(*, opener=urlopen, now=None):
     if _get(HUB,v.MAX_HUB,"text/html",opener=opener)!=hub:
         raise ValueError("Selected-store hub changed during capture")
     api_second=_get(api_url,v.MAX_API,"application/json",opener=opener)
-    other_id,other_pages=_publisher(api_second,viewer,api_url)
-    if other_id!=flyer_id or other_pages!=published:
+    other_id,other_pages,other_from,other_until=_publisher(api_second,viewer,api_url)
+    if (other_id!=flyer_id or other_pages!=published
+        or (other_from,other_until)!=(valid_from,valid_until)):
         raise ValueError("Original publisher pages changed during capture")
     for number in (1,len(published)):
         for quality,field in (("normal","image"),("large","zoom")):
@@ -166,7 +173,7 @@ def capture(*, opener=urlopen, now=None):
         "source_flyer_id":flyer_id,
         "hub_html_sha256":sha256(hub).hexdigest(),
         "api_json_sha256":sha256(api).hexdigest(),
-        "valid_from":DATE_FROM,"valid_until":DATE_TO,
+        "valid_from":valid_from.isoformat(),"valid_until":valid_until.isoformat(),
         "page_count":len(rows),"pages":rows,
         "observed_at":clock.isoformat(),
         "expires_at":(clock+timedelta(days=30)).isoformat(),

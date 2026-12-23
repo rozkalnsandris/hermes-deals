@@ -131,3 +131,17 @@ def test_remote_redirect_never_accepted():
 def test_source_week_expired():
     with pytest.raises(ValueError,match="week"):
         tool.capture(now=CLOCK+timedelta(days=9),opener=fake)
+
+
+def test_selected_viewer_prefers_current_week_over_next():
+    hub = (
+        '<a href="https://www.lidl.de/l/prospekte/'
+        'aktionsprospekt-28-12-2026-02-01-2027-e1c87c/ar/21">next</a>'
+        '<a href="https://www.lidl.de/l/prospekte/'
+        'aktionsprospekt-21-12-2026-26-12-2026-f8a97e/ar/21">current</a>'
+    ).encode()
+    selected = tool._selected_viewer(hub, date(2026, 12, 23))
+    assert "aktionsprospekt-21-12-2026" in selected
+    # On the Sunday before, the same flyer is the upcoming one.
+    selected = tool._selected_viewer(hub, date(2026, 12, 20))
+    assert "aktionsprospekt-21-12-2026" in selected
