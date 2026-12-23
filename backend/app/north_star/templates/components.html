@@ -33,7 +33,8 @@
 {%- endmacro %}
 
 {% macro store(name, id='', short='') -%}
-<span class="store-mark store-{{ id }}" title="{{ name }}">{{ short or {'lidl':'LIDL','netto':'Netto','aldi_nord':'ALDI','edeka':'E','kaufland':'K'}.get(id, name[:2]) }}</span>
+{% set logo = {'lidl':'lidl.svg','netto':'netto.svg','aldi_nord':'aldi_nord.svg','edeka':'edeka.png','kaufland':'kaufland.svg'}.get(id) -%}
+<span class="store-mark store-{{ id }}" title="{{ name }}">{% if logo %}<img class="store-logo" src="{{ base_path|default('') }}/static/logos/{{ logo }}" alt="" loading="lazy" decoding="async">{% else %}{{ short or {'lidl':'LIDL','netto':'Netto','aldi_nord':'ALDI','edeka':'E','kaufland':'K'}.get(id, name[:2]) }}{% endif %}</span>
 {%- endmacro %}
 
 {% macro product_picture(p) -%}

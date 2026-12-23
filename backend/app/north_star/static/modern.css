@@ -86,7 +86,8 @@ main { padding: 32px 36px 0; max-width: 1720px; }
 .store-total { font-size: 1.5rem; letter-spacing: -.6px; margin: 12px 0 7px; color: #233c30; }
 .best-store { background: #f3f8ee; border-color: #abc696; box-shadow: inset 0 3px #85ad63; }
 .coverage-bar { height: 5px; margin-bottom: 9px; }
-.store-mark { width: 30px; height: 30px; font-size: 10px; }
+.store-mark { height: 30px; min-width: 30px; }
+.store-logo { height: 22px; }
 .store-edeka { font-size: 21px; }
 .offer-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px; }
 .offer-grid-compact { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
@@ -103,7 +104,8 @@ main { padding: 32px 36px 0; max-width: 1720px; }
 .favorite.is-saved svg { fill: #ffe5de; }
 .offer-copy { display: flex; flex: 1; flex-direction: column; padding: 15px; }
 .offer-store { display: flex; align-items: center; gap: 6px; font-size: .6875rem; color: #62726a; margin-bottom: 10px; flex-wrap: wrap; }
-.offer-store .store-mark { width: 23px; height: 23px; font-size: 8px; }
+.offer-store .store-mark { height: 24px; min-width: 24px; padding: 2px 5px; }
+.offer-store .store-logo { height: 16px; max-width: 58px; }
 .offer-store .store-edeka { font-size: 17px; }
 .offer-store small { font-size: .6875rem; flex-basis: 100%; }
 .offer-title { display: block; margin-bottom: 4px; }
@@ -295,7 +297,8 @@ main { padding: 32px 36px 0; max-width: 1720px; }
 /* Original booklet pages, independently of the Offers layout. */
 .booklet-heading { display:flex; align-items:center; gap:20px; flex-wrap:wrap; margin-bottom:20px; }
 .booklet-heading > div { display:flex; align-items:center; gap:14px; margin-right:auto; }
-.booklet-heading .store-mark { width:48px; height:48px; font-size:14px; }
+.booklet-heading .store-mark { height: 48px; min-width: 48px; padding: 5px 10px; }
+.booklet-heading .store-logo { height: 36px; max-width: 130px; }
 .booklet-heading h2,.booklet-heading p { margin:0; }
 .booklet-heading p { color:var(--muted); font-size:.875rem; }
 .booklet-period { background:#edf4ec; color:#24553b; border-radius:8px; padding:8px 12px; font-size:.875rem; }
