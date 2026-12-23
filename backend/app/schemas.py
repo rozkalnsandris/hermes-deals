@@ -14,6 +14,7 @@ class SourceChain(StrEnum):
     LIDL = "lidl"
     ALDI_NORD = "aldi_nord"
     EDEKA = "edeka"
+    KAUFLAND = "kaufland"
 
 
 class OfferCandidate(BaseModel):
