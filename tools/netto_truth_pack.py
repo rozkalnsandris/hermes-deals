@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 from hashlib import sha256
 from http.cookiejar import CookieJar
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlparse, urlunparse
@@ -234,12 +235,37 @@ def extract_date_ranges(text: str) -> list[dict[str, str]]:
     ]
 
 
+class _TextExtractor(HTMLParser):
+    """Collect visible text; tags become line breaks, script/style are skipped."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._chunks: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag, attrs) -> None:
+        if tag in ("script", "style"):
+            self._skip_depth += 1
+        else:
+            self._chunks.append("\n")
+
+    def handle_endtag(self, tag) -> None:
+        if tag in ("script", "style"):
+            if self._skip_depth:
+                self._skip_depth -= 1
+        else:
+            self._chunks.append("\n")
+
+    def handle_data(self, data) -> None:
+        if not self._skip_depth:
+            self._chunks.append(data)
+
+
 def plain_text_from_html(text: str) -> str:
-    text = re.sub(r"(?is)<script\b.*?</script>", " ", text)
-    text = re.sub(r"(?is)<style\b.*?</style>", " ", text)
-    text = re.sub(r"(?s)<[^>]+>", "\n", text)
-    text = unescape(text)
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    parser = _TextExtractor()
+    parser.feed(text)
+    parser.close()
+    lines = [re.sub(r"\s+", " ", line).strip() for line in "".join(parser._chunks).splitlines()]
     return "\n".join(line for line in lines if line)
 
 

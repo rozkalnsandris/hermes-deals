@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = ROOT / "tools/runner/install_edeka_production_canary_control_forward_nonrewind.py"
 DISPATCHER = ROOT / "tools/runner/edeka_production_canary_control.py"
 
-TARGET_DISPATCHER_BLOB = "95339e076907e43eb2307fce66f4768a60ef2296"
-PREDECESSOR_DISPATCHER_BLOB = "f4c54c91ded3edcd631f3e83f37a54229dfb2413"
+TARGET_DISPATCHER_BLOB = "f4007be7aa34a860420fd0c591caac7f47b72169"
+PREDECESSOR_DISPATCHER_BLOB = "95339e076907e43eb2307fce66f4768a60ef2296"
 EXPECTED_INSTALLER_BLOB = "4285d3b1bdbaeddfc2d6698a96cb91c40f7d7946"
 
 

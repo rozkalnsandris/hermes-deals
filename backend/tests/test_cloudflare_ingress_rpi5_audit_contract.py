@@ -177,7 +177,9 @@ def test_directory_mount_config_is_read_without_exporting_mount_path(tmp_path: P
         "/etc/cloudflared/config.yml",
     )
     assert status == "ok"
-    assert raw and "deals.rozkalns.net" in raw
+    assert raw
+    candidates, _complete = module.parse_ingress_yaml(raw)
+    assert any(candidate.hostname == "deals.rozkalns.net" for candidate in candidates)
 
 def test_collector_never_exports_sensitive_runtime_surfaces() -> None:
     text = read(COLLECTOR)
