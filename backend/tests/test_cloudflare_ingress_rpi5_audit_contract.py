@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import re
 from pathlib import Path
 import subprocess
 import sys
@@ -179,8 +178,8 @@ def test_directory_mount_config_is_read_without_exporting_mount_path(tmp_path: P
     )
     assert status == "ok"
     assert raw
-    hosts = {m.group(1) for m in re.finditer(r"hostname:\s*([a-z0-9.-]+)", raw)}
-    assert "deals.rozkalns.net" in hosts
+    candidates, _complete = module.parse_ingress_yaml(raw)
+    assert any(candidate.hostname == "deals.rozkalns.net" for candidate in candidates)
 
 def test_collector_never_exports_sensitive_runtime_surfaces() -> None:
     text = read(COLLECTOR)
