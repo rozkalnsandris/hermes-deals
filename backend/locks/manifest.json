@@ -10,11 +10,11 @@
   "locks": {
     "runtime-py313.txt": {
       "python": "3.13",
-      "sha256": "ef1aae7b653c5a28029c67bb150701d4c52ab138528cbfad7682c1ccea711f5d"
+      "sha256": "8fa352122af6796464c2fdc324b5a2be68d5912d1a9eaf3489a0338ea2875701"
     },
     "ci-py313.txt": {
       "python": "3.13",
-      "sha256": "92ed7070eaf8a5a67b55f26c87670d4d9d7a323f25290c1e273a425c268f2d47"
+      "sha256": "8137ec15350011977dea93b4636bf7bf9e3d5aebbd7abed5a1a7f8ef2b659af3"
     }
   }
 }

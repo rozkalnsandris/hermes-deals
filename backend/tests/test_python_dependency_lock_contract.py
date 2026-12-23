@@ -62,7 +62,7 @@ def test_runtime_and_ci_direct_intent_are_separated() -> None:
     assert _direct_requirements(BACKEND / "requirements.in") == _direct_requirements(
         BACKEND / "requirements.txt"
     )
-    assert _direct_requirements(BACKEND / "requirements-ci.in") == ["pytest==8.4.1"]
+    assert _direct_requirements(BACKEND / "requirements-ci.in") == ["pytest==9.2.0"]
     ci_lock = (LOCKS / "ci-py313.txt").read_text(encoding="utf-8")
     assert "-r runtime-py313.txt" in ci_lock
 
@@ -166,7 +166,7 @@ def test_python_ci_jobs_install_only_from_hash_lock() -> None:
         "cache-dependency-path: backend/requirements.txt",
         "python -m pip install --upgrade pip",
         "python -m pip install -r requirements.txt",
-        "python -m pip install pytest==8.4.1",
+        "python -m pip install pytest==9.2.0",
     ):
         assert forbidden not in text
 
