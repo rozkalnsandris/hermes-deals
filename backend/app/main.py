@@ -417,6 +417,7 @@ def canonical_ui_overview(
         "edeka": "EDEKA",
         "lidl": "Lidl",
         "netto": "Netto",
+        "kaufland": "Kaufland",
     }
 
     retailer_rows = [

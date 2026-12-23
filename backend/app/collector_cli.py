@@ -143,6 +143,46 @@ def _collect_aldi_nord(min_offers: int) -> int:
 
 
 
+def _collect_kaufland(min_offers: int) -> int:
+    from app.parsers.kaufland import KauflandParserContext, parse_kaufland_snapshot
+
+    source = _source_by_name("kaufland")
+    with SessionLocal() as db:
+        print(f"[collect] kaufland fetch: {source.url}", flush=True)
+        snapshot = probe_source(db, source)
+        if not snapshot.success or not snapshot.snapshot_path:
+            print(
+                f"ERROR: Kaufland snapshot failed: {snapshot.error or snapshot.http_status}",
+                file=sys.stderr,
+            )
+            return 2
+        context = KauflandParserContext(
+            snapshot_id=snapshot.id,
+            source_url=snapshot.final_url or snapshot.source_url,
+            collected_at=snapshot.collected_at,
+        )
+        offers = parse_kaufland_snapshot(Path(snapshot.snapshot_path), context)
+        if len(offers) < min_offers:
+            print(
+                f"ERROR: Kaufland parser produced only {len(offers)} offers; "
+                f"minimum gate is {min_offers}. No offer rows were written.",
+                file=sys.stderr,
+            )
+            return 3
+        count = save_offer_candidates(db, offers)
+        print(
+            f"[collect] kaufland parser={offers[0].parser_version} "
+            f"saved={count} snapshot={snapshot.id}"
+        )
+        print("\n=== KAUFLAND SAMPLE ===")
+        for offer in offers[:8]:
+            print(
+                f"- {offer.product_name_raw}: {offer.price_eur} EUR "
+                f"valid={offer.valid_from}..{offer.valid_until}"
+            )
+    return 0
+
+
 def _inspect_lidl(max_pages: int) -> int:
     from app.lidl_inspector import inspect_lidl_source
 
@@ -734,7 +774,7 @@ def main() -> int:
     sub.add_parser("persist-lidl-strict-ready", help="Persist only the real-snapshot, math-verified strict-ready Lidl subset with deterministic idempotence gates")
 
     collect = sub.add_parser("collect", help="Fetch, parse, validate and persist retailer offers")
-    collect.add_argument("--source", required=True, choices=["netto", "aldi_nord", "edeka"])
+    collect.add_argument("--source", required=True, choices=["netto", "aldi_nord", "edeka", "kaufland"])
     collect.add_argument("--min-offers", type=int, default=10)
 
     args = parser.parse_args()
@@ -767,6 +807,8 @@ def main() -> int:
             return _collect_aldi_nord(max(args.min_offers, 1))
         if args.command == "collect" and args.source == "edeka":
             return _collect_edeka(max(args.min_offers, 1))
+        if args.command == "collect" and args.source == "kaufland":
+            return _collect_kaufland(max(args.min_offers, 1))
     except Exception as exc:
         print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

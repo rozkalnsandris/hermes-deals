@@ -32,7 +32,7 @@ from app.price_intelligence import (
 )
 
 D = Decimal
-STORES = [("lidl", "LIDL"), ("netto", "Netto"), ("aldi_nord", "ALDI Nord"), ("edeka", "EDEKA")]
+STORES = [("lidl", "LIDL"), ("netto", "Netto"), ("aldi_nord", "ALDI Nord"), ("edeka", "EDEKA"), ("kaufland", "Kaufland")]
 NAV = ["overview", "deals", "booklets", "list", "planner", "recipes", "favorites", "history", "statistics", "settings"]
 # A retailer appearing in this selector is not proof that booklet pages exist.
 BOOKLET_RETAILERS = (("netto", "Netto"), ("lidl", "LIDL"), ("aldi_nord", "ALDI Nord"), ("edeka", "EDEKA"), ("kaufland", "Kaufland"))

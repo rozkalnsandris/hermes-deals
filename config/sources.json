@@ -65,6 +65,22 @@
       "store_external_id": "071897",
       "store_internal_id": "587881",
       "store_name": "EDEKA Patzer"
+    },
+    {
+      "chain": "kaufland",
+      "enabled": true,
+      "priority": 2,
+      "url": "https://filiale.kaufland.de/angebote/uebersicht.html",
+      "scope": "family_primary_kaufland",
+      "notes": "Kaufland Dortmund-Aplerbeck (store 1503). The offers overview page server-renders the full structured offerData JSON; prices are the national cycle prices for the store region.",
+      "keywords": [
+        "Angebote",
+        "Kaufland",
+        "offerData",
+        "Gültig"
+      ],
+      "store_external_id": "1503",
+      "store_name": "Kaufland Dortmund-Aplerbeck"
     }
   ]
 }
