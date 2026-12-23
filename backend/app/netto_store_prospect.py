@@ -34,9 +34,12 @@ MANIFEST_STRATEGY_V1 = "netto_store_page_plus_current_prospect_v1"
 MANIFEST_STRATEGY_V2 = "netto_store_page_plus_current_prospect_pdf_v2"
 MANIFEST_STRATEGY_V3 = "netto_store_page_plus_current_prospect_pdf_v3"
 LOCAL_TZ = ZoneInfo("Europe/Berlin")
+_WEEKDAY = (
+    r"(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonnabend|Sonntag)"
+)
 VALIDITY_RE = re.compile(
-    r"(?i)(?:Montag,?\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})?\s*[–—-]\s*"
-    r"(?:Samstag,?\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})"
+    r"(?i)(?:" + _WEEKDAY + r",?\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})?\s*[–—-]\s*"
+    r"(?:" + _WEEKDAY + r",?\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})"
 )
 
 
