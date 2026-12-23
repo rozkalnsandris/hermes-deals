@@ -163,6 +163,12 @@ def _parse_page(page, page_number: int, context: LidlFlyerContext) -> list[Offer
         else:
             columns.append([anchor])
     page_width = page.rect.width
+    # Unique per-page ordinal for every anchor (position within a column
+    # alone collides across columns in source_offer_id).
+    ordinal = {
+        id(a): i
+        for i, a in enumerate(sorted(big, key=lambda s: (round(s.y0), round(s.x0))))
+    }
     offers: list[OfferCandidate] = []
     for column in columns:
         col_center = sum(a.cx for a in column) / len(column)
@@ -182,7 +188,7 @@ def _parse_page(page, page_number: int, context: LidlFlyerContext) -> list[Offer
                 s for s in spans
                 if x_lo <= s.cx < x_hi and top <= s.y0 < bottom
             ]
-            offer = _build_offer(region, anchor, page_number, position, window, context)
+            offer = _build_offer(region, anchor, page_number, ordinal[id(anchor)], window, context)
             if offer is not None:
                 offers.append(offer)
     return offers
