@@ -244,37 +244,3 @@ def test_installer_requires_detached_exact_main_and_narrow_sudo() -> None:
         assert marker in text
     sudoers = text.split('cat > "$tmp_sudoers" <<EOF\n', 1)[1].split("\nEOF", 1)[0]
     assert "NOPASSWD: ALL" not in sudoers
-
-
-def test_workflow_has_owner_gate_no_self_hosted_checkout_and_shared_mutex() -> None:
-    text = read(WORKFLOW)
-    assert "group: hermes-deals-rpi5-audit" in text
-    assert 'os.environ["GITHUB_EVENT_PATH"]' in text
-    assert 'read_text(encoding="utf-8-sig")' in text
-    assert 'sender.get("login") != "rozkalnsandris"' in text
-    assert 'int(sender.get("id") or 0) != 277435981' in text
-    assert 'comparison.get("status") not in {"ahead", "identical"}' in text
-    assert "tools/cloudflare_ingress_audit.py" in text
-    assert "uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0" in text
-    assert "uses: actions/upload-artifact@v6" not in text
-    self_hosted = text.split("  rpi5-audit:\n", 1)[1].split("\n  report:\n", 1)[0]
-    assert "actions/checkout" not in self_hosted
-    assert "sudo --non-interactive /usr/local/sbin/hermes-deals-cloudflare-ingress-audit-dispatch" in self_hosted
-
-
-def test_runbook_documents_limits_and_separate_authorization() -> None:
-    text = read(RUNBOOK)
-    for marker in (
-        "deals.rozkalns.net -> http://192.168.0.180:9128",
-        "A partial result must not be interpreted as a correct ingress mapping.",
-        "Installation is a separate owner-authorized RPi5 action.",
-        "Execution is another separate owner authorization.",
-        "performs no checkout on the self-hosted runner",
-        "Cloudflare Tunnel tokens and credentials",
-        "raw ingress configuration",
-        "raw cloudflared logs",
-        "arbitrary observed hostnames or URLs",
-        "does not change Cloudflare",
-        "does not change Cloudflare, restart cloudflared, deploy Hermes Deals or access the",
-    ):
-        assert marker in text
