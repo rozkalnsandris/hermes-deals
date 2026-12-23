@@ -1,5 +1,5 @@
 #!/bin/bash
-# Weekly Lidl + EDEKA booklet refresh for Hermes Deals.
+# Weekly Lidl + EDEKA + Kaufland booklet refresh for Hermes Deals.
 #
 # For each retailer: capture the current weekly booklet with the repo's
 # candidate-only capture tool, and if it is a different edition than the
@@ -23,6 +23,25 @@ TODAY=$(TZ=Europe/Berlin date +%F)
 
 log() { echo "[booklet-refresh] $*"; }
 
+envvar_for() {
+    case "$1" in
+        lidl) echo LIDL_FAMILY_BOOKLET_CAPTURE_SHA256 ;;
+        edeka) echo EDEKA_PATZER_CAPTURE_SHA256 ;;
+        kaufland) echo KAUFLAND_APLERBECK_CAPTURE_SHA256 ;;
+    esac
+}
+
+# The deployer rolls out new app images by ID and never moves the
+# compose :production tag, so a plain compose recreate would silently
+# revert the API to a stale image. Retag the currently running image
+# first; the recreate then reuses exactly the deployed code.
+recreate_api() {
+    local current
+    current=$(sudo docker inspect hermes-deals-api-1 --format "{{.Image}}")
+    sudo docker tag "$current" ghcr.io/rozkalnsandris/hermes-deals:production
+    (cd "$COMPOSE_DIR" && sudo docker compose -f hermes-deals-household-enabled-api.yml up -d --force-recreate api >/dev/null 2>&1)
+}
+
 # --- self-update the dedicated runtime checkout to origin/main --------
 cd "$RUNTIME"
 git fetch --quiet origin main
@@ -34,7 +53,9 @@ declare -A OLD_SHA NEW_SHA ARCHIVE CHANGED
 CHANGED_LIST=()
 
 install_retailer() {
-    local retailer=$1 tool=$2 envvar=$3 pyextra=$4
+    local retailer=$1 tool=$2 pyextra=$3
+    local envvar
+    envvar=$(envvar_for "$retailer")
     local rawdir="$RAW_BASE/${retailer}-booklets"
     local outdir="$CAPTURES/${retailer}-$STAMP"
     mkdir -p "$CAPTURES"
@@ -117,7 +138,7 @@ rollback() {
     for retailer in "${CHANGED_LIST[@]}"; do
         local rawdir="$RAW_BASE/${retailer}-booklets"
         local envvar
-        [ "$retailer" = lidl ] && envvar=LIDL_FAMILY_BOOKLET_CAPTURE_SHA256 || envvar=EDEKA_PATZER_CAPTURE_SHA256
+        envvar=$(envvar_for "$retailer")
         sudo rm -rf "$rawdir/pages" "$rawdir/capture.json" "$rawdir/api.json" "$rawdir/hub.html"
         sudo cp -a "${ARCHIVE[$retailer]}/capture.json" "$rawdir/" 2>/dev/null || true
         sudo cp -a "${ARCHIVE[$retailer]}/pages" "$rawdir/" 2>/dev/null || true
@@ -127,13 +148,14 @@ rollback() {
         sudo chown -R root:1000 "$rawdir"
         sudo sed -i "s|^${envvar}=.*|${envvar}=${OLD_SHA[$retailer]}|" "$ENV_FILE"
     done
-    (cd "$COMPOSE_DIR" && sudo docker compose -f hermes-deals-household-enabled-api.yml up -d --force-recreate api >/dev/null 2>&1)
+    recreate_api
     log "rollback complete"
 }
 
 FAILED=0
-install_retailer lidl tools/lidl_family_booklet_capture.py LIDL_FAMILY_BOOKLET_CAPTURE_SHA256 backend || FAILED=1
-install_retailer edeka tools/edeka_patzer_booklet_capture.py EDEKA_PATZER_CAPTURE_SHA256 "" || FAILED=1
+install_retailer lidl tools/lidl_family_booklet_capture.py backend || FAILED=1
+install_retailer edeka tools/edeka_patzer_booklet_capture.py "" || FAILED=1
+install_retailer kaufland tools/kaufland_aplerbeck_booklet_capture.py "" || FAILED=1
 
 if [ "$FAILED" = 1 ]; then
     [ ${#CHANGED_LIST[@]} -gt 0 ] && rollback || true
@@ -142,11 +164,11 @@ if [ "$FAILED" = 1 ]; then
 fi
 
 if [ ${#CHANGED_LIST[@]} -eq 0 ]; then
-    log "nothing to do: both editions current"
+    log "nothing to do: all editions current"
     exit 0
 fi
 
-(cd "$COMPOSE_DIR" && sudo docker compose -f hermes-deals-household-enabled-api.yml up -d --force-recreate api 2>&1 | tail -1)
+recreate_api
 for i in $(seq 1 20); do
     sleep 3
     curl -sf -o /dev/null "$ORIGIN/ui/home/" && break
