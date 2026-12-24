@@ -550,7 +550,7 @@ def _auto_ingredient_choices(db: Session, day: date) -> dict:
         key = match_auto_concept(normalized.normalized_name)
         if key is None or key not in INGREDIENTS:
             continue
-        size = package_amount(row, INGREDIENTS[key]["unit"])
+        size = package_amount(row, INGREDIENTS[key]["unit"], key)
         if not size:
             continue
         rank = (Decimal(row.price_eur) / size, row.source_chain, row.source_offer_id)
@@ -667,7 +667,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         quote = quote_for(row) if row else None
         amount = quote["pack_price"] if quote else None
         quantity = item["quantity"]
-        measured = requirement_price(row, item["amount"], item["unit"], amount) if row and item.get("meal_week") else None
+        measured = requirement_price(row, item["amount"], item["unit"], amount, item.get("ingredient_id")) if row and item.get("meal_week") else None
         if item.get("meal_week"):
             quantity = measured["packs"] if measured else 1
             amount = amount if measured else None
@@ -705,7 +705,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                 line_price = compared_quote["pack_price"] * quantity
                 compared_quantity = quantity
                 if item.get("meal_week"):
-                    measured_comparison = requirement_price(compared_row, item["amount"], item["unit"], compared_quote["pack_price"])
+                    measured_comparison = requirement_price(compared_row, item["amount"], item["unit"], compared_quote["pack_price"], item.get("ingredient_id"))
                     if measured_comparison is None:
                         continue
                     line_price = measured_comparison["purchase_cost"]
@@ -828,7 +828,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         conditional_used = False
         for ingredient in recipe["ingredients"]:
             selection = ingredient_quotes.get(ingredient["id"])
-            price = requirement_price(selection[0], ingredient["amount"], ingredient["unit"], selection[1]["pack_price"]) if selection else None
+            price = requirement_price(selection[0], ingredient["amount"], ingredient["unit"], selection[1]["pack_price"], ingredient["id"]) if selection else None
             ingredient.update(product_name=selection[1]["name"] if selection else None,
                               auto_bound=ingredient["id"] in auto_bound,
                               price_label=money(price["used_cost"]) if price else "—")

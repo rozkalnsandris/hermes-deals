@@ -232,3 +232,32 @@ def test_household_binding_beats_auto_choice(db):
     assert chicken["price_label"] == "3,49 €"
 
 
+def test_cream_gram_package_counts_as_volume_only_for_cream():
+    from types import SimpleNamespace
+
+    from app.meal_pricing import package_amount
+
+    row = SimpleNamespace(pricing_mode=None, package_text_raw="200 g")
+    assert package_amount(row, "ml", "cream") == Decimal("200")
+    # Every other ingredient keeps the strict unit match.
+    assert package_amount(row, "ml", "milk") is None
+    assert package_amount(row, "ml") is None
+    assert package_amount(row, "g", "cream") == Decimal("200")
+
+
+def test_schlagsahne_in_grams_prices_cream_automatically(db):
+    from app.north_star_live_data import _AUTO_BIND_CACHE, build_live_context
+
+    _AUTO_BIND_CACHE.clear()
+    _offer(db, "lidl", "sahne-1", "MILBONA Schlagsahne", "200 g", "0.69")
+    _offer(db, "aldi_nord", "lachs-1", "Lachsfiletportion", "300 g", "4.79")
+    _offer(db, "lidl", "kaese-1", "Käsescheiben", "200 g", "1.79")
+    context = build_live_context(db, "test-family", DAY, view="recipes")
+    recipe = next(r for r in context["recipes"] if r["id"] == "salmon_pasta")
+    # Pasta stays unpriced (no real pasta offer); cream now counts.
+    assert recipe["price_coverage"] == "3/4"
+    cream = next(i for i in recipe["ingredients"] if i["id"] == "cream")
+    assert cream["product_name"] == "MILBONA Schlagsahne"
+    assert cream["auto_bound"] is True
+    _AUTO_BIND_CACHE.clear()
+

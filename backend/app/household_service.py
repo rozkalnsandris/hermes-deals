@@ -83,7 +83,7 @@ def change_household(db: Session, household_id: str, expected_version: int, acti
         bindings = state.setdefault("ingredient_offers", {})
         if form.get("product_id"):
             offer = _offer(db, form["product_id"])
-            if package_amount(offer, INGREDIENTS[key]["unit"]) is None:
+            if package_amount(offer, INGREDIENTS[key]["unit"], key) is None:
                 raise ValueError("Šī iepakojuma daudzumu nevar droši pārrēķināt sastāvdaļas vienībā.")
             bindings[key] = str(offer.id)
         else:
