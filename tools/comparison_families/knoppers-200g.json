@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Knoppers",
     "normalized_name": "knoppers",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Knoppers",
+    "brand_normalized": "knoppers",
     "item_quantity_value": "200",
     "item_quantity_unit": "g",
     "pack_count": 1,

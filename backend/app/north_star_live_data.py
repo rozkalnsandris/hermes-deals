@@ -233,19 +233,53 @@ _BLOCKED_LABELS = {
 }
 
 
-def _family_comparison_rows(db, day):
-    """Template-ready comparison families for the overview panel.
+_CATEGORY_LABELS = {
+    "fruit": ("Augļi", 1),
+    "vegetable": ("Dārzeņi", 2),
+    "dairy": ("Piena produkti", 3),
+    "meat": ("Gaļa un zivis", 4),
+    "bakery": ("Maize", 5),
+    "drinks": ("Dzērieni", 6),
+    "pantry": ("Pamatprodukti", 7),
+    "snacks": ("Uzkodas un saldumi", 8),
+}
 
-    Only families with a real comparison (>= 2 priced members) are
-    shown; blocked offers stay visible inside the family with their
-    reason instead of being silently dropped.
+
+def _family_comparison_rows(db, day):
+    """Template-ready comparison families, grouped by category.
+
+    Families are grouped so the household can browse by product
+    group; every offer row carries its manufacturer brand (when the
+    source states one) next to the product name, so different
+    manufacturers inside one group stay distinguishable. Families
+    with at least one priced current offer are shown; a family
+    whose offers currently sit in a single store is labelled as
+    such instead of being hidden.
     """
+    from app.comparison_models import ComparisonFamilyMember
+    from app.models import CanonicalProduct
+
     store_names = dict(STORES)
-    rows = []
-    for view in list_family_comparisons(db, day):
+    views = list_family_comparisons(db, day)
+    category_by_family: dict[str, str] = {}
+    if views:
+        family_ids = [view.family.id for view in views]
+        for family_id, category_key in db.execute(
+            select(
+                ComparisonFamilyMember.comparison_family_id,
+                CanonicalProduct.category_key,
+            )
+            .join(
+                CanonicalProduct,
+                ComparisonFamilyMember.canonical_product_id == CanonicalProduct.id,
+            )
+            .where(ComparisonFamilyMember.comparison_family_id.in_(family_ids))
+            .distinct()
+        ).all():
+            category_by_family.setdefault(str(family_id), category_key)
+    groups: dict[str, dict] = {}
+    for view in views:
         out = family_view_out(view)
-        if not out.comparison_available:
-            continue
         lowest_ids = {
             str(offer_id) for offer_id in view.result.lowest_offer_candidate_ids
         }
@@ -255,12 +289,14 @@ def _family_comparison_rows(db, day):
                 "chain": offer.source_chain,
                 "store_name": store_names.get(offer.source_chain, offer.source_chain),
                 "product_name": offer.product_name_raw,
+                "brand": offer.brand_display,
                 "package_label": offer.package_text_raw or "Iepakojums nav norādīts",
                 "price_label": money(offer.price_eur),
                 "unit_price_label": (
                     money(offer.normalized_unit_price_eur) + "/" + out.display_unit
                     if offer.normalized_unit_price_eur is not None else "—"
                 ),
+                "_unit_price": offer.normalized_unit_price_eur,
                 "valid_label": (
                     f"{offer.valid_from:%d.%m.}–{offer.valid_until:%d.%m.%Y}"
                     if offer.valid_from and offer.valid_until else ""
@@ -271,21 +307,54 @@ def _family_comparison_rows(db, day):
                     if offer.blocked_reason else None
                 ),
             })
-        rows.append({
+        priced = [row for row in offer_rows if row["_unit_price"] is not None]
+        if not priced:
+            continue
+        offer_rows.sort(
+            key=lambda row: (
+                row["_unit_price"] is None,
+                row["_unit_price"] or 0,
+            )
+        )
+        for row in offer_rows:
+            row.pop("_unit_price", None)
+        comparable = bool(out.comparison_available)
+        category_key = category_by_family.get(str(view.family.id), "other")
+        label, order = _CATEGORY_LABELS.get(category_key, ("Citi produkti", 9))
+        group = groups.setdefault(
+            category_key,
+            {
+                "category_key": category_key,
+                "category_label": label,
+                "_order": order,
+                "families": [],
+            },
+        )
+        group["families"].append({
             "family_key": out.family_key,
             "display_name": out.display_name,
             "display_unit": out.display_unit,
-            "lowest_label": money(out.lowest_normalized_unit_price_eur) + "/" + out.display_unit,
+            "comparable": comparable,
+            "lowest_label": (
+                money(out.lowest_normalized_unit_price_eur) + "/" + out.display_unit
+                if comparable and out.lowest_normalized_unit_price_eur is not None
+                else None
+            ),
             "lowest_chain": out.lowest_source_chain,
-            "lowest_store_name": store_names.get(out.lowest_source_chain or "", out.lowest_source_chain or ""),
+            "lowest_store_name": store_names.get(
+                out.lowest_source_chain or "", out.lowest_source_chain or ""
+            ),
             "spread_label": (
                 money(out.normalized_unit_price_spread_eur) + "/" + out.display_unit
-                if out.normalized_unit_price_spread_eur else None
+                if comparable and out.normalized_unit_price_spread_eur else None
             ),
             "rows": offer_rows,
         })
-    return rows
-
+    result = sorted(groups.values(), key=lambda group: group["_order"])
+    for group in result:
+        group.pop("_order", None)
+        group["families"].sort(key=lambda family: family["display_name"])
+    return result
 
 
 _WEEK_STATE_LABELS = {

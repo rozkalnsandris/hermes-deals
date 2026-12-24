@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Pom-Bär",
     "normalized_name": "pom bär",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Pom-Bär",
+    "brand_normalized": "pom bär",
     "item_quantity_value": "75",
     "item_quantity_unit": "g",
     "pack_count": 1,

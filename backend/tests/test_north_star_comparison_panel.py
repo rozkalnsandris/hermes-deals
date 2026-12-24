@@ -153,10 +153,12 @@ def test_comparison_panel_shows_family_best_price(data):
     apply_spec(db, SPEC)
 
     context = build_live_context(db, "test-family", DAY, view="overview")
-    families = context["family_comparisons"]
-    assert len(families) == 1
-    family = families[0]
+    groups = context["family_comparisons"]
+    assert len(groups) == 1
+    assert groups[0]["category_label"] == "Augļi"
+    family = groups[0]["families"][0]
     assert family["display_name"] == "Kulturheidelbeeren"
+    assert family["comparable"] is True
     assert family["lowest_label"] == "13,30 €/kg"
     assert family["lowest_chain"] == "aldi_nord"
     assert family["spread_label"] == "0,22 €/kg"
@@ -167,6 +169,66 @@ def test_comparison_panel_shows_family_best_price(data):
     assert "Salīdzinājums" in page.text
     assert "13,30 €/kg" in page.text
     assert "logos/aldi_nord.svg" in page.text
+
+
+ONE_MEMBER_SPEC = {
+    "spec_version": 1,
+    "family": {
+        "family_key": "solo-butter",
+        "display_name": "Butter",
+        "normalized_name": "butter",
+        "variant_key": None,
+        "comparison_dimension": "mass",
+        "status": "active",
+    },
+    "members": [
+        {
+            "canonical": {
+                "display_name": "Landliebe Butter",
+                "normalized_name": "landliebe butter",
+                "brand_display": "Landliebe",
+                "brand_normalized": "landliebe",
+                "item_quantity_value": "250",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "dairy",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "netto",
+                    "source_offer_id": "14649:2026-12-21:2026-12-24",
+                    "source_store_external_id": "5659",
+                    "expect": {"price_eur": "0.88", "package_text_raw": "250 g"},
+                }
+            ],
+        },
+    ],
+    "audit": {"reason": "panel grouping test"},
+}
+
+
+def test_comparison_panel_shows_single_store_family_with_brand(data):
+    db, client = data
+    _offer(db, "netto", "5659", "14649:2026-12-21:2026-12-24",
+           "Landliebe Butter", "250 g", "0.88")
+    apply_spec(db, ONE_MEMBER_SPEC)
+
+    context = build_live_context(db, "test-family", DAY, view="overview")
+    groups = context["family_comparisons"]
+    assert len(groups) == 1
+    assert groups[0]["category_label"] == "Piena produkti"
+    family = groups[0]["families"][0]
+    assert family["comparable"] is False
+    assert family["lowest_label"] is None
+    assert family["rows"][0]["brand"] == "Landliebe"
+
+    page = client.get("/ui/home/?view=overview&date=2026-12-24")
+    assert page.status_code == 200, page.text
+    assert "Piena produkti" in page.text
+    assert "tikai vienā veikalā" in page.text
+    assert "Landliebe" in page.text
 
 
 def test_comparison_panel_hidden_without_families(data):

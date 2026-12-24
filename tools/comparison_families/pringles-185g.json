@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Pringles",
     "normalized_name": "pringles",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Pringles",
+    "brand_normalized": "pringles",
     "item_quantity_value": "185",
     "item_quantity_unit": "g",
     "pack_count": 1,

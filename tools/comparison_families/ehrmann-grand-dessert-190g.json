@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Ehrmann Grand Dessert",
     "normalized_name": "ehrmann grand dessert",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Ehrmann",
+    "brand_normalized": "ehrmann",
     "item_quantity_value": "190",
     "item_quantity_unit": "g",
     "pack_count": 1,
