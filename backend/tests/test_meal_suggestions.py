@@ -230,3 +230,5 @@ def test_household_binding_beats_auto_choice(db):
     # 500 g needed from a 600 g pack at 4.19 -> used cost 3.49 (not the
     # cheaper automatic 2.99 pack).
     assert chicken["price_label"] == "3,49 €"
+
+
