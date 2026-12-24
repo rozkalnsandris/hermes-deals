@@ -17,8 +17,10 @@ from app.household_service import read_household
 from app.meal_service import meal_context, quantity_label
 from app.meal_pricing import INGREDIENTS, requirement_price
 from app.comparison_service import family_view_out, list_family_comparisons
+from app.comparison_service import get_family_comparison
+from app.comparison_models import ComparisonFamily, ComparisonFamilyMember
 from app.weekly_overview_service import weekly_overview
-from app.models import OfferCandidateRecord
+from app.models import OfferCandidateRecord, OfferProductLink
 from app.netto_booklets import build_netto_booklet
 from app.aldi_booklets import build_aldi_nord_booklet
 from app.edeka_booklets import build_edeka_booklet
@@ -322,6 +324,96 @@ def _weekly_overview_rows(db, day):
     return rows
 
 
+
+def _family_alternatives(db, state, day):
+    """Cheaper accepted-family alternative per bound shopping item.
+
+    Resolution goes through the audited seed links only (original
+    bound offer identity -> canonical -> accepted family membership);
+    review-only or pending matches never produce a suggestion.
+    Returns {item_id: label}.
+    """
+    labels: dict[str, str] = {}
+    bound = [
+        item for item in state["shopping"]
+        if item.get("product_id") and not item.get("checked")
+        and not item.get("meal_week")
+    ]
+    if not bound:
+        return labels
+    originals = {
+        str(row.id): row
+        for row in db.scalars(
+            select(OfferCandidateRecord).where(
+                OfferCandidateRecord.id.in_(
+                    [UUID(item["product_id"]) for item in bound]
+                )
+            )
+        )
+    }
+    views: dict[str, object] = {}
+    store_names = dict(STORES)
+    for item in bound:
+        original = originals.get(item["product_id"])
+        if original is None:
+            continue
+        link = db.scalar(
+            select(OfferProductLink)
+            .join(
+                OfferCandidateRecord,
+                OfferProductLink.offer_candidate_id == OfferCandidateRecord.id,
+            )
+            .where(
+                OfferCandidateRecord.source_chain == original.source_chain,
+                OfferCandidateRecord.source_store_external_id
+                == original.source_store_external_id,
+                OfferCandidateRecord.source_offer_id == original.source_offer_id,
+            )
+        )
+        if link is None:
+            continue
+        member = db.scalar(
+            select(ComparisonFamilyMember).where(
+                ComparisonFamilyMember.canonical_product_id
+                == link.canonical_product_id,
+                ComparisonFamilyMember.review_status == "accepted",
+            )
+        )
+        if member is None:
+            continue
+        family_key = db.scalar(
+            select(ComparisonFamily.family_key).where(
+                ComparisonFamily.id == member.comparison_family_id,
+                ComparisonFamily.status == "active",
+            )
+        )
+        if not family_key:
+            continue
+        if family_key not in views:
+            raw = get_family_comparison(db, family_key, as_of=day)
+            views[family_key] = family_view_out(raw) if raw is not None else None
+        view = views[family_key]
+        if view is None or not view.comparison_available:
+            continue
+        ready = [o for o in view.offers if o.pricing_ready]
+        own = next(
+            (o for o in ready if o.canonical_product_id == link.canonical_product_id),
+            None,
+        )
+        if own is None:
+            continue
+        best = min(ready, key=lambda o: o.normalized_unit_price_eur)
+        if (
+            best.canonical_product_id != link.canonical_product_id
+            and best.normalized_unit_price_eur < own.normalized_unit_price_eur
+        ):
+            labels[item["item_id"]] = (
+                f"Alternatīva: {store_names.get(best.source_chain, best.source_chain)}"
+                f" · {money(best.normalized_unit_price_eur)}/{view.display_unit}"
+            )
+    return labels
+
+
 def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto"):
     state, version = read_household(db, household_id)
     def quote_for(row, *, favorite_id=None):
@@ -415,6 +507,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
     buckets = {key: {"id": key, "name": name, "total": D(0), "coverage": 0} for key, name in STORES}
     required = sum(not item["checked"] for item in state["shopping"])
     intelligence = {}
+    alternatives = _family_alternatives(db, state, day)
 
     def detail(row):
         key = str(row.id)
@@ -431,9 +524,17 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         if item.get("meal_week"):
             quantity = measured["packs"] if measured else 1
             amount = amount if measured else None
+        status_label = None
+        if item.get("product_id") and not item.get("meal_week"):
+            if row is None:
+                status_label = "Piedāvājums vairs nav pieejams"
+            elif not quote["is_current"] and row.valid_until is not None and row.valid_until < day:
+                status_label = f"Akcija beigās {row.valid_until.strftime('%d.%m.')}"
+            elif not quote["is_current"] and row.valid_from is not None and row.valid_from > day:
+                status_label = f"Akcija no {row.valid_from.strftime('%d.%m.')}"
         shopping_rows.append({**item, "offer_id": quote["id"] if quote else None, "offer_name": quote["name"] if quote else None, "purchase_note": f"{quantity} iepak. · {quote['name']} ({quote['package']})" if measured else "", "package": quantity_label(item["amount"], item["unit"]) if item.get("meal_week") else quote["package"] if quote else "Brīvs ieraksts",
                               "retailer": quote["retailer"] if quote else "Cena nav zināma", "conditional_price_used": bool(quote and quote["conditional_price_used"]),
-                              "price_label": money(amount * quantity) if amount is not None else "—"})
+                              "price_label": money(amount * quantity) if amount is not None else "—", "status_label": status_label, "alternative_label": alternatives.get(item["item_id"])})
         if item["checked"]:
             continue
         if amount is None:

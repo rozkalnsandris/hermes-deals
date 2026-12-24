@@ -383,6 +383,37 @@ def home(request: Request, db: Session = Depends(get_db)):
     return response
 
 
+@router.get("/export")
+def export_shopping_list(request: Request, db: Session = Depends(get_db)):
+    day = selected_day(request.query_params.get("date"))
+    context = build_live_context(db, household_key(), day, view="list")
+    shopping = context["shopping"]
+    lines = [f"Iepirkumu saraksts · {day.strftime('%d.%m.%Y')}", ""]
+    for row in shopping["rows"]:
+        if row["checked"]:
+            continue
+        line = f"- {row['quantity']} × {row['name']}"
+        if row.get("offer_name"):
+            line += f" ({row['package']}) · {row['retailer']}"
+        if row["price_label"] != "—":
+            line += f" — {row['price_label']}"
+        if row.get("status_label"):
+            line += f" [{row['status_label']}]"
+        lines.append(line)
+    checked = [row for row in shopping["rows"] if row["checked"]]
+    if checked:
+        lines += ["", "Nopirkts:"]
+        lines += [f"- {row['name']}" for row in checked]
+    lines += ["", f"Plānotā summa (tikai zināmās cenas): {shopping['total_label']}"]
+    return Response(
+        "\n".join(lines) + "\n",
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="iepirkumu-saraksts.txt"'
+        },
+    )
+
+
 @router.post("/actions/{action}")
 async def change(action: str, request: Request, db: Session = Depends(get_db)):
     origin = public_origin(request)

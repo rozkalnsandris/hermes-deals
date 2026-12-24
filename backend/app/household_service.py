@@ -109,6 +109,21 @@ def change_household(db: Session, household_id: str, expected_version: int, acti
                           "name": name, "quantity": 1, "checked": False})
         else:
             raise ValueError("Sarakstā jau ir 200 ieraksti. Noņem nevajadzīgos.")
+    elif action == "import":
+        for line in str(form.get("text", "")).splitlines()[:50]:
+            name = line.strip().lstrip("-*").strip()[:120]
+            if not name:
+                continue
+            item = next((entry for entry in items if entry["product_id"] is None
+                         and not entry["checked"]
+                         and entry["name"].casefold() == name.casefold()), None)
+            if item:
+                item["quantity"] = min(item["quantity"] + 1, 99)
+            elif len(items) < 200:
+                items.append({"item_id": str(uuid4()), "product_id": None,
+                              "name": name, "quantity": 1, "checked": False})
+            else:
+                raise ValueError("Sarakstā jau ir 200 ieraksti. Noņem nevajadzīgos.")
     elif action in {"toggle", "remove", "quantity"}:
         item = next((item for item in items if item["item_id"] == form.get("item_id")), None)
         if item is None:
