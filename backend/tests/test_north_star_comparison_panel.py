@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from decimal import Decimal
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.db import get_db
+from app.family_cli import apply_spec
+from app.main import app
+from app.models import Base, OfferCandidateRecord, SourceSnapshot
+from app.north_star_live_data import build_live_context
+
+DAY = date(2026, 12, 24)
+
+SPEC = {
+    "spec_version": 1,
+    "family": {
+        "family_key": "fresh-blueberries",
+        "display_name": "Kulturheidelbeeren",
+        "normalized_name": "heidelbeeren",
+        "variant_key": None,
+        "comparison_dimension": "mass",
+        "status": "active",
+    },
+    "members": [
+        {
+            "canonical": {
+                "display_name": "Kulturheidelbeeren",
+                "normalized_name": "kulturheidelbeeren",
+                "brand_display": None,
+                "brand_normalized": None,
+                "item_quantity_value": "300",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "fruit",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "aldi_nord",
+                    "source_offer_id": "67720000005",
+                    "source_store_external_id": None,
+                    "expect": {
+                        "price_eur": "3.99",
+                        "package_text_raw": "300-g-Schale",
+                        "unit_price_eur": "13.30",
+                    },
+                }
+            ],
+        },
+        {
+            "canonical": {
+                "display_name": "Heidelbeeren",
+                "normalized_name": "heidelbeeren",
+                "brand_display": None,
+                "brand_normalized": None,
+                "item_quantity_value": "125",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "fruit",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "netto",
+                    "source_offer_id": "43047:2026-12-21:2026-12-24",
+                    "source_store_external_id": "5659",
+                    "expect": {
+                        "price_eur": "1.69",
+                        "package_text_raw": "125 g Schale",
+                    },
+                }
+            ],
+        },
+    ],
+    "audit": {"reason": "test canary"},
+}
+
+
+@pytest.fixture
+def data(monkeypatch):
+    monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", "1")
+    monkeypatch.setenv("HERMES_HOUSEHOLD_ID", "test-family")
+    monkeypatch.delenv("HERMES_PUBLIC_ORIGIN", raising=False)
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+
+    def db_session():
+        with Session(engine) as db:
+            yield db
+
+    app.dependency_overrides[get_db] = db_session
+    with Session(engine, expire_on_commit=False) as db, TestClient(app) as client:
+        yield db, client
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def _offer(db, chain, store, offer_id, name, package, price,
+           unit_price=None, unit_label=None):
+    snapshot = SourceSnapshot(
+        id=uuid.uuid4(),
+        source_chain=chain,
+        source_url="https://example.invalid/test",
+        collected_at=datetime(2026, 12, 24, 7, 0, tzinfo=timezone.utc),
+        strategy_hint="test",
+        success=True,
+    )
+    db.add(snapshot)
+    db.flush()
+    db.add(
+        OfferCandidateRecord(
+            id=uuid.uuid4(),
+            snapshot_id=snapshot.id,
+            source_chain=chain,
+            source_store_external_id=store,
+            source_offer_id=offer_id,
+            product_name_raw=name,
+            brand_raw=None,
+            package_text_raw=package,
+            price_eur=Decimal(price),
+            unit_price_eur=Decimal(unit_price) if unit_price else None,
+            unit_label=unit_label,
+            valid_from=date(2026, 12, 21),
+            valid_until=date(2026, 12, 26),
+            collected_at=datetime(2026, 12, 24, 7, 0, tzinfo=timezone.utc),
+            source_url="https://example.invalid/test",
+            parser_version="test",
+            raw_payload={},
+        )
+    )
+    db.commit()
+
+
+def test_comparison_panel_shows_family_best_price(data):
+    db, client = data
+    _offer(db, "aldi_nord", None, "67720000005", "Kulturheidelbeeren",
+           "300-g-Schale", "3.99", unit_price="13.30", unit_label="kg")
+    _offer(db, "netto", "5659", "43047:2026-12-21:2026-12-24",
+           "Heidelbeeren", "125 g Schale", "1.69")
+    apply_spec(db, SPEC)
+
+    context = build_live_context(db, "test-family", DAY, view="overview")
+    families = context["family_comparisons"]
+    assert len(families) == 1
+    family = families[0]
+    assert family["display_name"] == "Kulturheidelbeeren"
+    assert family["lowest_label"] == "13,30 €/kg"
+    assert family["lowest_chain"] == "aldi_nord"
+    assert family["spread_label"] == "0,22 €/kg"
+    assert len(family["rows"]) == 2
+
+    page = client.get("/ui/home/?view=overview&date=2026-12-24")
+    assert page.status_code == 200, page.text
+    assert "Salīdzinājums" in page.text
+    assert "13,30 €/kg" in page.text
+    assert "logos/aldi_nord.svg" in page.text
+
+
+def test_comparison_panel_hidden_without_families(data):
+    db, client = data
+    _offer(db, "netto", "5659", "43047:2026-12-21:2026-12-24",
+           "Heidelbeeren", "125 g Schale", "1.69")
+    context = build_live_context(db, "test-family", DAY, view="overview")
+    assert context["family_comparisons"] == []
+    page = client.get("/ui/home/?view=overview&date=2026-12-24")
+    assert page.status_code == 200, page.text
+    assert "comparison-panel" not in page.text
