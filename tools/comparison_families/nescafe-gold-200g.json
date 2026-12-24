@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Nescafé Gold",
     "normalized_name": "nescafé gold",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Nescafé",
+    "brand_normalized": "nescafé",
     "item_quantity_value": "200",
     "item_quantity_unit": "g",
     "pack_count": 1,

@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Gerolsteiner Mineralwasser",
     "normalized_name": "gerolsteiner mineralwasser",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Gerolsteiner",
+    "brand_normalized": "gerolsteiner",
     "item_quantity_value": "750",
     "item_quantity_unit": "ml",
     "pack_count": 12,

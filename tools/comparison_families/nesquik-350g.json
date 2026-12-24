@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Nesquik",
     "normalized_name": "nesquik",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Nesquik",
+    "brand_normalized": "nesquik",
     "item_quantity_value": "350",
     "item_quantity_unit": "g",
     "pack_count": 1,

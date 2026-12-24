@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Chio Tortillas",
     "normalized_name": "chio tortillas",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Chio",
+    "brand_normalized": "chio",
     "item_quantity_value": "110",
     "item_quantity_unit": "g",
     "pack_count": 1,

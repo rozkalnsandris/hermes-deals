@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Galbani Mascarpone",
     "normalized_name": "galbani mascarpone",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Galbani",
+    "brand_normalized": "galbani",
     "item_quantity_value": "500",
     "item_quantity_unit": "g",
     "pack_count": 1,

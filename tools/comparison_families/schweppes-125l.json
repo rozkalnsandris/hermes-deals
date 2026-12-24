@@ -13,8 +13,8 @@
    "canonical": {
     "display_name": "Schweppes",
     "normalized_name": "schweppes",
-    "brand_display": null,
-    "brand_normalized": null,
+    "brand_display": "Schweppes",
+    "brand_normalized": "schweppes",
     "item_quantity_value": "1250",
     "item_quantity_unit": "ml",
     "pack_count": 1,
