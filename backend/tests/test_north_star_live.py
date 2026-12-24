@@ -43,7 +43,7 @@ def test_household_ui_is_the_only_ui(monkeypatch):
     """The household UI serves unconditionally; the legacy bundle is gone."""
     monkeypatch.delenv("HERMES_HOUSEHOLD_UI_ENABLED", raising=False)
     with TestClient(runtime_app) as client:
-        assert client.get("/ui/home/static/north-star.css").status_code == 200
+        assert client.get("/ui/home/static/north-star.css?v=comparison-accordion-v1").status_code == 200
         assert client.get("/api/openapi.json").status_code == 200
         assert client.get("/api/health").status_code == 200
         legacy = client.get("/ui", follow_redirects=False)
