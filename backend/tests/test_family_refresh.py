@@ -288,9 +288,13 @@ class DiscoverTest(unittest.TestCase):
         try:
             lines = discover_candidates(db, as_of=date(2026, 12, 24))
             groups = [line for line in lines if line.startswith("GROUP")]
-            self.assertEqual(len(groups), 1, lines)
-            self.assertIn("heidelbeeren", groups[0])
-            self.assertIn("DISCOVER SUMMARY: 1 candidate groups", lines[-1])
+            # Two cross-retailer groups: blueberries by weight and
+            # avocados per piece (bare "Stück" folds to 1 piece).
+            # The single-retailer "Solo Produkt" stays unlisted.
+            self.assertEqual(len(groups), 2, lines)
+            self.assertTrue(any("heidelbeeren" in g for g in groups))
+            self.assertTrue(any("avocado" in g for g in groups))
+            self.assertIn("DISCOVER SUMMARY: 2 candidate groups", lines[-1])
         finally:
             db.close()
 
@@ -299,7 +303,15 @@ class DiscoverTest(unittest.TestCase):
         try:
             apply_spec(db, BERRIES_125_SPEC)
             lines = discover_candidates(db, as_of=date(2026, 12, 24))
-            self.assertIn("DISCOVER SUMMARY: 0 candidate groups", lines[-1])
+            # The linked blueberry group disappears; the unlinked
+            # per-piece avocado group remains.
+            self.assertIn("DISCOVER SUMMARY: 1 candidate groups", lines[-1])
+            self.assertTrue(
+                any(
+                    line.startswith("GROUP 'avocado'")
+                    for line in lines
+                )
+            )
         finally:
             db.close()
 
