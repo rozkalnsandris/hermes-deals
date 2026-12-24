@@ -24,7 +24,12 @@ from app.schemas import CurrentDealsOut
 from app.weekly_special_api import router
 
 
-_CACHE_TTL_SECONDS = 15.0
+# 120 s: a cold build costs ~1 s on the Pi (15k winner rows), so the
+# former 15 s TTL made most real clicks pay it. Collectors refresh the
+# offers a few times a day, so a two-minute-old snapshot is not visible
+# in practice; household state (list, planner, bindings) is NOT cached
+# here and stays live.
+_CACHE_TTL_SECONDS = 120.0
 _CACHE_LIMIT = 64
 _CURRENT_DEALS_TIMINGS: ContextVar[dict[str, object] | None] = ContextVar(
     "hermes_current_deals_timings",
