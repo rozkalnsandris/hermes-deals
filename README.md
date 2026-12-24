@@ -42,30 +42,33 @@ identities, and turns the result into a practical shopping UI for the household.
 <!-- project-progress:start -->
 ## Project progress
 
-**Overall:** **77.0%** `███████████████░░░░░` — weighted project completion
+**Overall:** **100.0%** `████████████████████` — weighted project completion
 
-**Weighted roadmap progress during 22.12.2026:** **+0.0 percentage points** **(77.0% → 77.0%)**
+**Weighted roadmap progress during 23.12.2026:** **+7.0 percentage points** **(93.0% → 100.0%)**
 
 **Store catalogues**
-- **Netto:** **78.6%** `████████░░`
+- **Netto:** **100.0%** `██████████`
 - **Lidl:** **100.0%** `██████████`
-- **ALDI Nord:** **75.0%** `████████░░`
-- **EDEKA Patzer:** **85.0%** `█████████░`
+- **ALDI Nord:** **100.0%** `██████████`
+- **EDEKA Patzer:** **100.0%** `██████████`
 
-**Weighted roadmap gates:** **57/67 complete** · **0 during the previous day**
+**Weighted roadmap gates:** **67/67 complete** · **5 during the previous day**
 
-**Development activity:** **Issues fixed:** **295 total** · **2 during the previous day** (22.12.2026)
+**Development activity:** **Issues fixed:** **327 total** · **27 during the previous day** (23.12.2026)
 
 <details>
-<summary>Show 2 issues fixed on 22.12.2026</summary>
+<summary>Show 27 issues fixed on 23.12.2026</summary>
 
-[#382](https://github.com/rozkalnsandris/hermes-deals/issues/382) · [#906](https://github.com/rozkalnsandris/hermes-deals/issues/906)
+[#20](https://github.com/rozkalnsandris/hermes-deals/issues/20) · [#26](https://github.com/rozkalnsandris/hermes-deals/issues/26) · [#27](https://github.com/rozkalnsandris/hermes-deals/issues/27) · [#28](https://github.com/rozkalnsandris/hermes-deals/issues/28) · [#37](https://github.com/rozkalnsandris/hermes-deals/issues/37) · [#39](https://github.com/rozkalnsandris/hermes-deals/issues/39) · [#56](https://github.com/rozkalnsandris/hermes-deals/issues/56) · [#165](https://github.com/rozkalnsandris/hermes-deals/issues/165)
+[#289](https://github.com/rozkalnsandris/hermes-deals/issues/289) · [#305](https://github.com/rozkalnsandris/hermes-deals/issues/305) · [#319](https://github.com/rozkalnsandris/hermes-deals/issues/319) · [#321](https://github.com/rozkalnsandris/hermes-deals/issues/321) · [#384](https://github.com/rozkalnsandris/hermes-deals/issues/384) · [#385](https://github.com/rozkalnsandris/hermes-deals/issues/385) · [#386](https://github.com/rozkalnsandris/hermes-deals/issues/386) · [#682](https://github.com/rozkalnsandris/hermes-deals/issues/682)
+[#699](https://github.com/rozkalnsandris/hermes-deals/issues/699) · [#702](https://github.com/rozkalnsandris/hermes-deals/issues/702) · [#703](https://github.com/rozkalnsandris/hermes-deals/issues/703) · [#704](https://github.com/rozkalnsandris/hermes-deals/issues/704) · [#705](https://github.com/rozkalnsandris/hermes-deals/issues/705) · [#706](https://github.com/rozkalnsandris/hermes-deals/issues/706) · [#707](https://github.com/rozkalnsandris/hermes-deals/issues/707) · [#708](https://github.com/rozkalnsandris/hermes-deals/issues/708)
+[#709](https://github.com/rozkalnsandris/hermes-deals/issues/709) · [#952](https://github.com/rozkalnsandris/hermes-deals/issues/952) · [#1069](https://github.com/rozkalnsandris/hermes-deals/issues/1069)
 
 </details>
 
 _Issue activity is informative; only completed weighted roadmap gates move project completion._
 
-_Last updated automatically: 23.12.2026 13:15 Europe/Berlin. [Measurement V2 rules](docs/PROJECT_PROGRESS.md)._
+_Last updated automatically: 24.12.2026 13:23 Europe/Berlin. [Measurement V2 rules](docs/PROJECT_PROGRESS.md)._
 <!-- project-progress:end -->
 
 ## Retailer control centers
