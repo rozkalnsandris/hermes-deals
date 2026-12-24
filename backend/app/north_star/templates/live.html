@@ -48,6 +48,13 @@
 {{ deal_cards(offers,view,selected_date,csrf_token) }}
 {% elif offers %}
 {{ deal_cards(offers,view,selected_date,csrf_token) }}
+{% elif view == 'deals' and ingredient_context %}
+<div class="empty-state">
+  {{ icon('info',32) }}
+  <h3>Sastāvdaļai {{ ingredient_context.ingredient_name }} šodien nav piemērotu piedāvājumu</h3>
+  <p>Neviens aktuāls piedāvājums neatbilst šai sastāvdaļai ar droši pārrēķināmu iepakojumu. Pamēģini citu datumu vai skaties visus piedāvājumus.</p>
+  <a class="button button-outline" href="{{ base_path }}/?view=deals&amp;date={{ selected_date }}">Rādīt visus piedāvājumus</a>
+</div>
 {% elif data_status %}
 <div class="empty-state data-status" data-state="{{ data_status.state }}">
   {{ icon('info',32) }}

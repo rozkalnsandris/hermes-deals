@@ -359,7 +359,8 @@ def home(request: Request, db: Session = Depends(get_db)):
     context_started = perf_counter()
     try:
         context = build_live_context(db, household_key(), day, view=view, query=params.get("q", "")[:100],
-                                     retailer=params.get("retailer", "")[:32], sort=sort, product=params.get("product"), offset=offset, booklet_page=booklet_page, booklet_retailer=booklet_retailer)
+                                     retailer=params.get("retailer", "")[:32], sort=sort, product=params.get("product"), offset=offset, booklet_page=booklet_page, booklet_retailer=booklet_retailer,
+                                     ingredient_id=ingredient_context["ingredient_id"] if view == "deals" and ingredient_context else None)
     except SQLAlchemyError:
         db.rollback()
         log.warning("North-star data read failed; check database and migration 0008")

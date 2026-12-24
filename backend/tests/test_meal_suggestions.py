@@ -261,3 +261,27 @@ def test_schlagsahne_in_grams_prices_cream_automatically(db):
     assert cream["auto_bound"] is True
     _AUTO_BIND_CACHE.clear()
 
+
+def test_ingredient_picker_shows_only_bindable_matches(db):
+    from app.north_star_live_data import _AUTO_BIND_CACHE, build_live_context
+
+    _AUTO_BIND_CACHE.clear()
+    _offer(db, "aldi_nord", "kart-1", "Speisekartoffeln XXL", "5 kg", "3.33")
+    _offer(db, "aldi_nord", "kart-2", "Süsskartoffeln", "1 kg", "2.49")
+    _offer(db, "netto", "kart-3", "Kartoffelsalat", "500 g", "1.29")
+    _offer(db, "netto", "kart-4", "Kartoffelchips", "150 g", "0.99")
+    _offer(db, "lidl", "kart-5", "Frische Kartoffeln", "je 500 g", "1.10")
+    _offer(db, "lidl", "reis-1", "Basmati Reis", "1 kg", "1.79")
+    context = build_live_context(db, "test-family", DAY, view="deals",
+                                 ingredient_id="potato")
+    names = [o["name"] for o in context["offers"]]
+    # Only the plainly-named, safely convertible potato product remains:
+    # sweet potatoes, potato salad, chips and the per-piece-priced
+    # "je 500 g" package are all excluded, exactly as binding would.
+    assert names == ["Speisekartoffeln XXL"]
+    assert context["total_count"] == 1
+    # Without the picker, the deals view is the full catalogue.
+    full = build_live_context(db, "test-family", DAY, view="deals")
+    assert full["total_count"] >= 6
+    _AUTO_BIND_CACHE.clear()
+

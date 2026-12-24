@@ -498,18 +498,10 @@ _AUTO_BIND_CACHE: dict = {}
 _AUTO_BIND_TTL_SECONDS = 120.0
 
 
-def _auto_ingredient_choices(db: Session, day: date) -> dict:
-    """Cheapest safely-convertible current offer per recipe ingredient.
-
-    Automatic pricing fills only ingredients the household has not
-    bound itself. Matching is conservative (see meal_pricing
-    AUTO_CONCEPT_RULES) and the result is cached briefly because
-    page loads are frequent while offers change a few times a day.
-    """
-    cached = _AUTO_BIND_CACHE.get(day)
-    if cached and monotonic() - cached[0] < _AUTO_BIND_TTL_SECONDS:
-        return cached[1]
-    stmt = (
+def _latest_identity_stmt(day: date):
+    """Latest collected row per (chain, store, source_offer_id) identity
+    among offers valid on `day` with a fixed package price basis."""
+    return (
         select(OfferCandidateRecord)
         .where(
             OfferCandidateRecord.valid_from <= day,
@@ -532,6 +524,76 @@ def _auto_ingredient_choices(db: Session, day: date) -> dict:
             OfferCandidateRecord.collected_at.desc(),
         )
     )
+
+
+def _normalized_for(row):
+    try:
+        return normalize_offer_fields(
+            offer_candidate_id=str(row.id),
+            source_chain=row.source_chain,
+            source_store_external_id=row.source_store_external_id,
+            source_offer_id=row.source_offer_id,
+            product_name_raw=row.product_name_raw,
+            brand_raw=row.brand_raw,
+            package_text_raw=row.package_text_raw,
+            raw_payload=row.raw_payload or {},
+            source_image_url=row.source_image_url,
+        )
+    except ValueError:
+        return None
+
+
+def _ingredient_picker_rows(db: Session, day: date, key: str, *, retailer: str = "", query: str = "", sort: str = "name") -> list:
+    """Offers the household can actually bind for one ingredient.
+
+    The ingredient picker must never dump the whole catalogue: it
+    shows only offers that pass the same conservative concept match
+    and package gate as the manual binding validation, so every
+    card listed can be confirmed without an error.
+    """
+    if key not in INGREDIENTS:
+        return []
+    unit = INGREDIENTS[key]["unit"]
+    needle = (query or "").strip().casefold()
+    rows = []
+    for row in db.scalars(_latest_identity_stmt(day)):
+        if retailer and row.source_chain != retailer:
+            continue
+        normalized = _normalized_for(row)
+        if normalized is None:
+            continue
+        if match_auto_concept(normalized.normalized_name) != key:
+            continue
+        if not package_amount(row, unit, key):
+            continue
+        if needle and needle not in (row.product_name_raw or "").casefold():
+            continue
+        rows.append(row)
+    if sort == "retailer":
+        rows.sort(key=lambda r: (r.source_chain, Decimal(r.price_eur)))
+    elif sort == "newest":
+        rows.sort(key=lambda r: r.collected_at, reverse=True)
+    else:
+        rows.sort(key=lambda r: (row_name_key(r), Decimal(r.price_eur)))
+    return rows
+
+
+def row_name_key(row):
+    return (row.product_name_raw or "").casefold()
+
+
+def _auto_ingredient_choices(db: Session, day: date) -> dict:
+    """Cheapest safely-convertible current offer per recipe ingredient.
+
+    Automatic pricing fills only ingredients the household has not
+    bound itself. Matching is conservative (see meal_pricing
+    AUTO_CONCEPT_RULES) and the result is cached briefly because
+    page loads are frequent while offers change a few times a day.
+    """
+    cached = _AUTO_BIND_CACHE.get(day)
+    if cached and monotonic() - cached[0] < _AUTO_BIND_TTL_SECONDS:
+        return cached[1]
+    stmt = _latest_identity_stmt(day)
     best: dict = {}
     for row in db.scalars(stmt):
         try:
@@ -562,7 +624,7 @@ def _auto_ingredient_choices(db: Session, day: date) -> dict:
     return choices
 
 
-def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto"):
+def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto", ingredient_id=None):
     state, version = read_household(db, household_id)
     def quote_for(row, *, favorite_id=None):
         return offer_view(row, day, favorite_id=favorite_id, eligibility=state.get("price_eligibility", {}))
@@ -608,6 +670,12 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         catalogue, total_count = list_price_history_series(
             db, as_of=day, query=query, retailer=retailer, sort=sort, offset=offset,
         )
+        data_status = None
+    elif view == "deals" and ingredient_id:
+        picker_rows = _ingredient_picker_rows(
+            db, day, ingredient_id, retailer=retailer, query=query, sort=sort)
+        total_count = len(picker_rows)
+        catalogue = picker_rows[offset:offset + 60]
         data_status = None
     else:
         current = _current_deals_for_html(
