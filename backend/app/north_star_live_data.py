@@ -285,11 +285,17 @@ def _family_comparison_rows(db, day):
         }
         offer_rows = []
         for offer in out.offers:
+            brand = offer.brand_display
+            if brand and brand.casefold() in offer.product_name_raw.casefold():
+                # The product name already carries the manufacturer
+                # (possibly in a different case, e.g. "KNOPPERS");
+                # a separate brand label would only duplicate it.
+                brand = None
             offer_rows.append({
                 "chain": offer.source_chain,
                 "store_name": store_names.get(offer.source_chain, offer.source_chain),
                 "product_name": offer.product_name_raw,
-                "brand": offer.brand_display,
+                "brand": brand,
                 "package_label": offer.package_text_raw or "Iepakojums nav norādīts",
                 "price_label": money(offer.price_eur),
                 "unit_price_label": (
