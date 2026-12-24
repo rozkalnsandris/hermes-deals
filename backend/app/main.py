@@ -7,7 +7,7 @@ from app import weekly_special_runtime_patch as _weekly_special_runtime_patch
 from app import current_deals_route_installer as _current_deals_route_installer
 from app import canonical_catalog_route_installer as _canonical_catalog_route_installer
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
