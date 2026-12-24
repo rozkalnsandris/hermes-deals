@@ -67,14 +67,24 @@ ORDER BY source_chain, source_store_external_id, source_offer_id,
 """
 
 
-def _latest_offers(db: Session, since: datetime) -> list[OfferCandidateRecord]:
+# Only these columns are consumed downstream; loading full ORM rows also
+# materializes every row's raw_payload JSON (~1 KB each, ~4k rows), which
+# dominated the weekly overview cost on the Pi.
+_LATEST_COLUMNS = (
+    OfferCandidateRecord.source_chain,
+    OfferCandidateRecord.valid_from,
+    OfferCandidateRecord.valid_until,
+)
+
+
+def _latest_offers(db: Session, since: datetime) -> list:
     if db.get_bind().dialect.name == "postgresql":
         winner_ids = db.scalars(text(_PG_LATEST_SQL), {"since": since}).all()
         if not winner_ids:
             return []
         return list(
-            db.scalars(
-                select(OfferCandidateRecord).where(
+            db.execute(
+                select(*_LATEST_COLUMNS).where(
                     OfferCandidateRecord.id.in_(winner_ids)
                 )
             ).all()
@@ -103,8 +113,8 @@ def _latest_offers(db: Session, since: datetime) -> list[OfferCandidateRecord]:
         .subquery()
     )
     return list(
-        db.scalars(
-            select(OfferCandidateRecord)
+        db.execute(
+            select(*_LATEST_COLUMNS)
             .join(ranked, OfferCandidateRecord.id == ranked.c.offer_id)
             .where(ranked.c.row_rank == 1)
         ).all()
@@ -125,7 +135,7 @@ def weekly_overview(
         ).all()
     )
     offers = _latest_offers(db, moment - LOOKBACK)
-    by_chain: dict[str, list[OfferCandidateRecord]] = {
+    by_chain: dict[str, list] = {
         chain: [] for chain in RETAILERS
     }
     for offer in offers:
