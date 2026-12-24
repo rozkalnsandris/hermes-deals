@@ -136,3 +136,97 @@ def test_expired_binding_gives_no_suggestion(db):
     omelette = next(r for r in context["recipes"] if r["id"] == "omelette")
     assert omelette["price_coverage"] == "0/4"
     assert not omelette.get("suggested")
+
+
+def test_auto_concept_matcher_is_conservative():
+    from app.meal_pricing import match_auto_concept
+
+    assert match_auto_concept("hähnchenbrustfilet") == "chicken"
+    assert match_auto_concept("hähnchenbrust hauchfein") is None
+    assert match_auto_concept("frische milch") == "milk"
+    assert match_auto_concept("müller milchreis") is None
+    assert match_auto_concept("der gute pott eierlikör") is None
+    assert match_auto_concept("bunte eier") == "eggs"
+    assert match_auto_concept("eiernudeln") == "pasta"
+    assert match_auto_concept("lachsfiletportion") == "salmon"
+    assert match_auto_concept("eismeerlachsforellen filet") is None
+    assert match_auto_concept("neuseeländische lammlachse") is None
+    assert match_auto_concept("dtsch rispentomaten") == "tomato"
+    assert match_auto_concept("tomatenmark") is None
+    assert match_auto_concept("ägypt portug süßkartoffeln lose") is None
+    assert match_auto_concept("kleine speisekartoffeln drillinge") == "potato"
+    assert match_auto_concept("milbona schlagsahne") == "cream"
+    assert match_auto_concept("nadler sahneheringsfilets") is None
+    assert match_auto_concept("bertolli olivenöl") == "oil"
+    assert match_auto_concept("kidney bohnen") == "beans"
+    assert match_auto_concept("grüne bohnen") is None
+    assert match_auto_concept("käsescheiben xxl") == "cheese"
+    assert match_auto_concept("exquisa milbona frischkäse xxl") is None
+    assert match_auto_concept("feldsalat") == "salad"
+    assert match_auto_concept("chefsalat fleischsalat") is None
+    assert match_auto_concept("basmati reis") == "rice"
+    assert match_auto_concept("preiselbeeren") is None
+    assert match_auto_concept("hähnchen brustfilet") == "chicken"
+    assert match_auto_concept("putenbrustfilet") is None
+
+
+def test_package_gate_accepts_single_metric_with_packaging_noun():
+    from app.meal_pricing import package_amount
+
+    class Row:
+        pricing_mode = None
+
+        def __init__(self, package):
+            self.package_text_raw = package
+
+    assert package_amount(Row("600-g-Packung"), "g") == Decimal("600")
+    assert package_amount(Row("1-kg-Schale"), "g") == Decimal("1000")
+    assert package_amount(Row("2,5 kg Netz"), "g") == Decimal("2500")
+    assert package_amount(Row("500 g Schale"), "g") == Decimal("500")
+    # Ranges and multi-amount labels stay rejected.
+    assert package_amount(Row("160 - 185-g-Dose"), "g") is None
+    assert package_amount(Row("0,8 kg - 1,1 kg"), "g") is None
+    assert package_amount(Row("je 500 g"), "g") is None
+
+
+def test_unbound_ingredients_are_auto_priced(db):
+    from app.north_star_live_data import _AUTO_BIND_CACHE
+
+    _AUTO_BIND_CACHE.clear()
+    _offer(db, "aldi_nord", "a1", "Hähnchenbrustfilet", "500 g", "3.29")
+    _offer(db, "netto", "a2", "Hähnchenbrust hauchfein", "100 g", "0.99")
+    _offer(db, "aldi_nord", "a3", "Frische Milch", "1 l", "1.15")
+    _offer(db, "aldi_nord", "a4", "Müller Milchreis", "500 g", "0.79")
+    context = build_live_context(db, "test-family", DAY, view="recipes")
+    recipes = {r["id"]: r for r in context["recipes"]}
+    tortillas = recipes["tortillas"]
+    chicken = next(i for i in tortillas["ingredients"] if i["id"] == "chicken")
+    assert chicken["product_name"] == "Hähnchenbrustfilet"
+    assert chicken["auto_bound"] is True
+    assert chicken["price_label"] != "—"
+    # Milchreis must not price the omelette's milk or the rice:
+    omelette = recipes["omelette"]
+    milk = next(i for i in omelette["ingredients"] if i["id"] == "milk")
+    assert milk["product_name"] == "Frische Milch"
+    assert milk["auto_bound"] is True
+    chicken_rice = recipes["chicken_rice"]
+    rice = next(i for i in chicken_rice["ingredients"] if i["id"] == "rice")
+    assert rice["product_name"] is None
+
+
+def test_household_binding_beats_auto_choice(db):
+    from app.north_star_live_data import _AUTO_BIND_CACHE
+
+    _AUTO_BIND_CACHE.clear()
+    _offer(db, "aldi_nord", "b1", "Hähnchenbrustfilet", "500 g", "2.99")
+    bound = _offer(db, "netto", "b2", "Hähnchenbrustfilet", "600 g", "4.19")
+    _bind(db, "test-family", "chicken", bound)
+    context = build_live_context(db, "test-family", DAY, view="recipes")
+    recipes = {r["id"]: r for r in context["recipes"]}
+    chicken = next(
+        i for i in recipes["tortillas"]["ingredients"] if i["id"] == "chicken"
+    )
+    assert chicken["auto_bound"] is False
+    # 500 g needed from a 600 g pack at 4.19 -> used cost 3.49 (not the
+    # cheaper automatic 2.99 pack).
+    assert chicken["price_label"] == "3,49 €"

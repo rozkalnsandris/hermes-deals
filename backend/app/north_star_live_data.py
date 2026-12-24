@@ -3,9 +3,10 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import urlsplit
 from uuid import UUID
+from time import monotonic
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.basket_plan import best_two_store_plan
@@ -15,12 +16,13 @@ from app.current_deals_state import build_current_deals_status
 from app.current_deals_sql_loader import load_sql_ranked_state_rows, materialize_only
 from app.household_service import read_household
 from app.meal_service import meal_context, quantity_label
-from app.meal_pricing import INGREDIENTS, requirement_price
+from app.meal_pricing import INGREDIENTS, match_auto_concept, package_amount, requirement_price
 from app.comparison_service import family_view_out, list_family_comparisons
 from app.comparison_service import get_family_comparison
 from app.comparison_models import ComparisonFamily, ComparisonFamilyMember
 from app.weekly_overview_service import weekly_overview
 from app.models import OfferCandidateRecord, OfferProductLink
+from app.product_normalizer import normalize_offer_fields
 from app.netto_booklets import build_netto_booklet
 from app.aldi_booklets import build_aldi_nord_booklet
 from app.edeka_booklets import build_edeka_booklet
@@ -491,6 +493,74 @@ def _family_alternatives(db, state, day):
     return labels
 
 
+_AUTO_BIND_CACHE: dict = {}
+_AUTO_BIND_TTL_SECONDS = 120.0
+
+
+def _auto_ingredient_choices(db: Session, day: date) -> dict:
+    """Cheapest safely-convertible current offer per recipe ingredient.
+
+    Automatic pricing fills only ingredients the household has not
+    bound itself. Matching is conservative (see meal_pricing
+    AUTO_CONCEPT_RULES) and the result is cached briefly because
+    page loads are frequent while offers change a few times a day.
+    """
+    cached = _AUTO_BIND_CACHE.get(day)
+    if cached and monotonic() - cached[0] < _AUTO_BIND_TTL_SECONDS:
+        return cached[1]
+    stmt = (
+        select(OfferCandidateRecord)
+        .where(
+            OfferCandidateRecord.valid_from <= day,
+            OfferCandidateRecord.valid_until >= day,
+            or_(
+                OfferCandidateRecord.pricing_mode.is_(None),
+                OfferCandidateRecord.pricing_mode == "fixed_package",
+            ),
+            OfferCandidateRecord.source_offer_id.is_not(None),
+        )
+        .distinct(
+            OfferCandidateRecord.source_chain,
+            OfferCandidateRecord.source_store_external_id,
+            OfferCandidateRecord.source_offer_id,
+        )
+        .order_by(
+            OfferCandidateRecord.source_chain,
+            OfferCandidateRecord.source_store_external_id,
+            OfferCandidateRecord.source_offer_id,
+            OfferCandidateRecord.collected_at.desc(),
+        )
+    )
+    best: dict = {}
+    for row in db.scalars(stmt):
+        try:
+            normalized = normalize_offer_fields(
+                offer_candidate_id=str(row.id),
+                source_chain=row.source_chain,
+                source_store_external_id=row.source_store_external_id,
+                source_offer_id=row.source_offer_id,
+                product_name_raw=row.product_name_raw,
+                brand_raw=row.brand_raw,
+                package_text_raw=row.package_text_raw,
+                raw_payload=row.raw_payload or {},
+                source_image_url=row.source_image_url,
+            )
+        except ValueError:
+            continue
+        key = match_auto_concept(normalized.normalized_name)
+        if key is None or key not in INGREDIENTS:
+            continue
+        size = package_amount(row, INGREDIENTS[key]["unit"])
+        if not size:
+            continue
+        rank = (Decimal(row.price_eur) / size, row.source_chain, row.source_offer_id)
+        if key not in best or rank < best[key][0]:
+            best[key] = (rank, str(row.id))
+    choices = {key: row_id for key, (_, row_id) in best.items()}
+    _AUTO_BIND_CACHE[day] = (monotonic(), choices)
+    return choices
+
+
 def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto"):
     state, version = read_household(db, household_id)
     def quote_for(row, *, favorite_id=None):
@@ -745,6 +815,14 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         row = latest.get(reference)
         if row:
             ingredient_quotes[key] = (row, quote_for(row))
+    auto_bound = set()
+    for key, row_id in _auto_ingredient_choices(db, day).items():
+        if key in ingredient_quotes:
+            continue
+        row = db.get(OfferCandidateRecord, UUID(row_id))
+        if row is not None:
+            ingredient_quotes[key] = (row, quote_for(row))
+            auto_bound.add(key)
     for recipe in meals["recipes"] + [d["recipe"] for d in meals["planner"] if d["recipe"]]:
         used, purchase, covered = D(0), D(0), 0
         conditional_used = False
@@ -752,6 +830,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             selection = ingredient_quotes.get(ingredient["id"])
             price = requirement_price(selection[0], ingredient["amount"], ingredient["unit"], selection[1]["pack_price"]) if selection else None
             ingredient.update(product_name=selection[1]["name"] if selection else None,
+                              auto_bound=ingredient["id"] in auto_bound,
                               price_label=money(price["used_cost"]) if price else "—")
             if price:
                 covered += 1
