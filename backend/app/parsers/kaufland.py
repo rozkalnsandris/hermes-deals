@@ -130,11 +130,22 @@ def parse_kaufland_snapshot(
     return offers
 
 
+def _offer_title(raw) -> str:
+    # Card-only offers carry the loyalty footnote ("*Mit Kaufland
+    # Card") in detailTitle; the product name is in the subtitle.
+    # A leading asterisk marks a footnote, never a product name.
+    for key in ("title", "detailTitle", "subtitle"):
+        value = str(raw.get(key) or "").strip()
+        if value and not value.startswith("*"):
+            return value
+    return ""
+
+
 def _map_offer(raw, context, today, horizon, seen) -> OfferCandidate | None:
     offer_id = str(raw.get("offerId") or "").strip()
     if not offer_id or offer_id in seen:
         return None
-    title = str(raw.get("title") or raw.get("detailTitle") or "").strip()
+    title = _offer_title(raw)
     price = _money(raw.get("price"))
     if not title or price is None or price <= 0:
         return None
