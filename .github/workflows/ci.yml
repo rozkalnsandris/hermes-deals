@@ -115,7 +115,7 @@ jobs:
             test ! -e /usr/local/bin/node
             test ! -e /usr/local/bin/npm
             test ! -d /app/app/ui
-            test -s /app/app/north_star/templates/home.html
+            test -s /app/app/north_star/templates/live.html
           '
 
   backend-tests:
