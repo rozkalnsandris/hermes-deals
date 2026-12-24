@@ -184,10 +184,10 @@ ONE_MEMBER_SPEC = {
     "members": [
         {
             "canonical": {
-                "display_name": "Landliebe Butter",
-                "normalized_name": "landliebe butter",
-                "brand_display": "Landliebe",
-                "brand_normalized": "landliebe",
+                "display_name": "Deutsche Markenbutter",
+                "normalized_name": "deutsche markenbutter",
+                "brand_display": "MILCHWOLKE",
+                "brand_normalized": "milchwolke",
                 "item_quantity_value": "250",
                 "item_quantity_unit": "g",
                 "pack_count": 1,
@@ -197,10 +197,10 @@ ONE_MEMBER_SPEC = {
             "relation_type": "direct_peer",
             "offers": [
                 {
-                    "source_chain": "netto",
-                    "source_offer_id": "14649:2026-12-21:2026-12-24",
-                    "source_store_external_id": "5659",
-                    "expect": {"price_eur": "0.88", "package_text_raw": "250 g"},
+                    "source_chain": "aldi_nord",
+                    "source_offer_id": "1045200",
+                    "source_store_external_id": None,
+                    "expect": {"price_eur": "0.89", "package_text_raw": "250 g"},
                 }
             ],
         },
@@ -211,8 +211,8 @@ ONE_MEMBER_SPEC = {
 
 def test_comparison_panel_shows_single_store_family_with_brand(data):
     db, client = data
-    _offer(db, "netto", "5659", "14649:2026-12-21:2026-12-24",
-           "Landliebe Butter", "250 g", "0.88")
+    _offer(db, "aldi_nord", None, "1045200",
+           "Deutsche Markenbutter", "250 g", "0.89")
     apply_spec(db, ONE_MEMBER_SPEC)
 
     context = build_live_context(db, "test-family", DAY, view="overview")
@@ -222,13 +222,65 @@ def test_comparison_panel_shows_single_store_family_with_brand(data):
     family = groups[0]["families"][0]
     assert family["comparable"] is False
     assert family["lowest_label"] is None
-    assert family["rows"][0]["brand"] == "Landliebe"
+    assert family["rows"][0]["brand"] == "MILCHWOLKE"
 
     page = client.get("/ui/home/?view=overview&date=2026-12-24")
     assert page.status_code == 200, page.text
     assert "Piena produkti" in page.text
     assert "tikai vienā veikalā" in page.text
-    assert "Landliebe" in page.text
+    assert "MILCHWOLKE" in page.text
+
+
+UPPER_SPEC = {
+    "spec_version": 1,
+    "family": {
+        "family_key": "upper-knoppers",
+        "display_name": "Knoppers",
+        "normalized_name": "knoppers",
+        "variant_key": None,
+        "comparison_dimension": "mass",
+        "status": "active",
+    },
+    "members": [
+        {
+            "canonical": {
+                "display_name": "Knoppers",
+                "normalized_name": "knoppers",
+                "brand_display": "Knoppers",
+                "brand_normalized": "knoppers",
+                "item_quantity_value": "200",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "snacks",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "kaufland",
+                    "source_offer_id": "ART.1_KAV.1",
+                    "source_store_external_id": "1503",
+                    "expect": {"price_eur": "1.69", "package_text_raw": "200 g"},
+                }
+            ],
+        },
+    ],
+    "audit": {"reason": "panel brand suppression test"},
+}
+
+
+def test_comparison_panel_suppresses_brand_already_in_uppercase_name(data):
+    db, client = data
+    _offer(db, "kaufland", "1503", "ART.1_KAV.1",
+           "KNOPPERS", "200 g", "1.69")
+    apply_spec(db, UPPER_SPEC)
+
+    context = build_live_context(db, "test-family", DAY, view="overview")
+    groups = context["family_comparisons"]
+    assert len(groups) == 1
+    row = groups[0]["families"][0]["rows"][0]
+    assert row["product_name"] == "KNOPPERS"
+    assert row["brand"] is None
 
 
 def test_comparison_panel_hidden_without_families(data):
