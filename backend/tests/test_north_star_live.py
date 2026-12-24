@@ -2221,3 +2221,20 @@ def test_edeka_official_market_catalogue_without_unverified_page_images(data, mo
     )
     assert 'data-booklet-state="unavailable"' in old.text
     assert 'href="https://www.edeka.de/maerkte/071897/prospekte/"' not in old.text
+
+
+def test_recipe_page_renders_weekly_suggestion_tag(data):
+    db, client, _engine = data
+    from app.north_star_live_data import _AUTO_BIND_CACHE
+
+    _AUTO_BIND_CACHE.clear()
+    offer(db, name="Bunte Eier", price="1.89", sku="eggs1", package_text_raw="10 Stück", unit_label=None, unit_price_eur=None)
+    offer(db, name="Frische Milch", price="1.09", sku="milk1")
+    offer(db, name="Käsescheiben", price="1.79", sku="cheese1", package_text_raw="200 g", unit_label=None, unit_price_eur=None)
+    offer(db, name="Rispentomaten", price="1.49", sku="tom1", package_text_raw="500 g", unit_label=None, unit_price_eur=None)
+    page = client.get("/ui/home/?view=recipes&date=2026-10-01")
+    assert page.status_code == 200, page.text
+    assert "suggestion-tag" in page.text
+    assert "Ieteikums šonedēļ" in page.text
+    assert "(automātiski)" in page.text
+    _AUTO_BIND_CACHE.clear()
