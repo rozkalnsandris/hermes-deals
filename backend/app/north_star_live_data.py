@@ -16,6 +16,7 @@ from app.current_deals_sql_loader import load_sql_ranked_state_rows, materialize
 from app.household_service import read_household
 from app.meal_service import meal_context, quantity_label
 from app.meal_pricing import INGREDIENTS, requirement_price
+from app.comparison_service import family_view_out, list_family_comparisons
 from app.models import OfferCandidateRecord
 from app.netto_booklets import build_netto_booklet
 from app.aldi_booklets import build_aldi_nord_booklet
@@ -220,6 +221,67 @@ def _current_deals_for_html(db: Session, day: date, *, query: str, retailer: str
         if _postgres_public_cache(db):
             return fast_current_deals.cached_current_deals(db=db, as_of=day, **options)
         return build_current_deals(db=db, effective_date=day, **options)
+
+
+
+_BLOCKED_LABELS = {
+    "unit_basis_missing": "Nav vienības cenas bāzes",
+    "membership_not_accepted": "Dalība nav apstiprināta",
+}
+
+
+def _family_comparison_rows(db, day):
+    """Template-ready comparison families for the overview panel.
+
+    Only families with a real comparison (>= 2 priced members) are
+    shown; blocked offers stay visible inside the family with their
+    reason instead of being silently dropped.
+    """
+    store_names = dict(STORES)
+    rows = []
+    for view in list_family_comparisons(db, day):
+        out = family_view_out(view)
+        if not out.comparison_available:
+            continue
+        lowest_ids = {
+            str(offer_id) for offer_id in view.result.lowest_offer_candidate_ids
+        }
+        offer_rows = []
+        for offer in out.offers:
+            offer_rows.append({
+                "chain": offer.source_chain,
+                "store_name": store_names.get(offer.source_chain, offer.source_chain),
+                "product_name": offer.product_name_raw,
+                "package_label": offer.package_text_raw or "Iepakojums nav norādīts",
+                "price_label": money(offer.price_eur),
+                "unit_price_label": (
+                    money(offer.normalized_unit_price_eur) + "/" + out.display_unit
+                    if offer.normalized_unit_price_eur is not None else "—"
+                ),
+                "valid_label": (
+                    f"{offer.valid_from:%d.%m.}–{offer.valid_until:%d.%m.%Y}"
+                    if offer.valid_from and offer.valid_until else ""
+                ),
+                "is_lowest": str(offer.offer_candidate_id) in lowest_ids,
+                "blocked_label": (
+                    _BLOCKED_LABELS.get(offer.blocked_reason, offer.blocked_reason)
+                    if offer.blocked_reason else None
+                ),
+            })
+        rows.append({
+            "family_key": out.family_key,
+            "display_name": out.display_name,
+            "display_unit": out.display_unit,
+            "lowest_label": money(out.lowest_normalized_unit_price_eur) + "/" + out.display_unit,
+            "lowest_chain": out.lowest_source_chain,
+            "lowest_store_name": store_names.get(out.lowest_source_chain or "", out.lowest_source_chain or ""),
+            "spread_label": (
+                money(out.normalized_unit_price_spread_eur) + "/" + out.display_unit
+                if out.normalized_unit_price_spread_eur else None
+            ),
+            "rows": offer_rows,
+        })
+    return rows
 
 
 def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto"):
@@ -450,6 +512,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                          "total_label": money(None if required and unknown == required else total), "unknown_count": unknown, "required": required},
             "ranked_stores": ranked, "best_store": best_single, "two_store_plan": pair, "pair_status": pair_status, "preferred_retailers": preferred, "branch_options": [branch_options[key] for key in sorted(branch_options)],
             "binding_choices": [item for item in shopping_rows if not item["checked"] and not item.get("meal_week")], "selected_product": selected, "overview_history": overview_history, "history_product_id": str(history_product.id) if history_product else None, "has_offers": bool(total_count), "available_count": total_count,
+            "family_comparisons": _family_comparison_rows(db, day) if view == "overview" else [],
             "data_status": data_status,
             "query": query, "retailer": retailer, "sort": sort, "offset": offset, "next_offset": offset + 60 if offset + 60 < total_count else None,
             "previous_offset": max(0, offset - 60) if offset else None, "total_count": total_count,
