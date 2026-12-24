@@ -102,39 +102,5 @@ class ReviewScopeFastPathTest(unittest.TestCase):
             note=note,
         )
 
-    def test_ui_fast_path_has_matching_client_gate_and_protected_endpoint(self):
-        html=(
-            Path(__file__).resolve().parents[1]
-            / "app"
-            / "ui"
-            / "review.html"
-        ).read_text(encoding="utf-8")
-
-        for marker in (
-            'id="fast_scope_approve"',
-            '✓ In scope + apstiprināt',
-            'function scopeFastReviewEligible(item)',
-            'reasons.has("scope_requires_review")',
-            'reasons.has("variable_weight_requires_review")',
-            'p.price_basis||""',
-            'p.channel||""',
-            'approve-scope-only',
-            'method:"POST"',
-            '$("fast_scope_approve").onclick=approveScopeOnlyFast',
-            'if(await save(false)===false)return;',
-            'const body=await call(',
-            '{advance:true,successMessage:"Piedāvājums publicēts."}',
-            'if(body)notifyDealsRefresh(body);',
-        ):
-            self.assertIn(marker, html)
-
-        fast_path = html[
-            html.index("async function approveScopeOnlyFast(){"):
-            html.index("// fast_scope_approve is created dynamically")
-        ]
-        self.assertNotIn("selected=null;", fast_path)
-        self.assertNotIn("await load();", fast_path)
-
-
 if __name__ == "__main__":
     unittest.main()

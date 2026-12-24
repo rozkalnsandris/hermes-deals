@@ -62,11 +62,10 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path, Path, Path]:
     return app, alembic, app_init, collector, migration, alembic_ini
 
 
-def test_dockerfile_normalizes_runtime_permissions_after_ui_bundle() -> None:
+def test_dockerfile_normalizes_runtime_permissions_after_app_copy() -> None:
     text = DOCKERFILE.read_text(encoding="utf-8")
 
     copy_app = "COPY app ./app"
-    bundle = "RUN python -m app.ui_bundle --ui-dir /app/app/ui"
     normalize = (
         "RUN find /app/app /app/alembic -type d -exec chmod 0755 {} + \\\n"
         "    && find /app/app /app/alembic -type f -exec chmod 0644 {} + \\\n"
@@ -75,12 +74,10 @@ def test_dockerfile_normalizes_runtime_permissions_after_ui_bundle() -> None:
     expose = "EXPOSE 8000"
 
     assert copy_app in text
-    assert bundle in text
     assert normalize in text
     assert expose in text
     assert (
         text.index(copy_app)
-        < text.index(bundle)
         < text.index(normalize)
         < text.index(expose)
     )

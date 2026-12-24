@@ -554,20 +554,9 @@ class ReviewQueueApiTest(unittest.TestCase):
             1,
         )
 
-        ui = self.client.get("/ui/review")
-        self.assertEqual(ui.status_code, 200)
-        self.assertIn(
-            "Apstiprināt un publicēt",
-            ui.text,
-        )
-        self.assertIn(
-            "/api/v1/review-items",
-            ui.text,
-        )
-        self.assertIn(
-            "Oriģinālais parsera ieraksts",
-            ui.text,
-        )
+        ui = self.client.get("/ui/review", follow_redirects=False)
+        self.assertEqual(ui.status_code, 301)
+        self.assertEqual(ui.headers["location"], "/ui/home")
 
 
 if __name__ == "__main__":

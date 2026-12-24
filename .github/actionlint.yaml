@@ -56,11 +56,3 @@ paths:
   ".github/workflows/project-progress.yml":
     ignore:
       - '^shellcheck reported issue in this script: SC2034:warning:2:1:'
-  ".github/workflows/w4-serving-preview.yml":
-    ignore:
-      - '^shellcheck reported issue in this script: SC2251:info:77:1:'
-      - '^shellcheck reported issue in this script: SC2251:info:96:1:'
-      - '^shellcheck reported issue in this script: SC2251:info:98:1:'
-      - '^shellcheck reported issue in this script: SC2251:info:99:1:'
-      - '^shellcheck reported issue in this script: SC2251:info:100:1:'
-      - '^shellcheck reported issue in this script: SC2251:info:145:1:'
