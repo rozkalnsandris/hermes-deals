@@ -471,3 +471,19 @@ class ComparisonFamilyOut(BaseModel):
 class ComparisonFamilyListOut(BaseModel):
     as_of: date
     families: list[ComparisonFamilyOut]
+
+
+class WeeklyRetailerOut(BaseModel):
+    source_chain: str
+    state: str
+    total_offers: int
+    already_active: int
+    starts_by_day: list[int]
+    next_start: date | None
+    last_collected_at: datetime | None
+
+
+class WeeklyOverviewOut(BaseModel):
+    week_start: date
+    week_end: date
+    retailers: list[WeeklyRetailerOut]
