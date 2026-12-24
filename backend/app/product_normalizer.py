@@ -75,6 +75,19 @@ _IMAGE_SINGLE_METRIC_RE = re.compile(
 )
 
 
+
+def _fold_piece_signature(
+    value: str | None, unit: str | None, pack_count: int | None
+) -> tuple[str | None, str | None, int | None]:
+    # Piece evidence stores the count in pack_count with a None item
+    # quantity ("10 Stück" -> (None, "piece", 10); bare "Stück" ->
+    # (None, "piece", 1)). Fold it into the quantity so a piece
+    # signature is comparable with canonical products, which declare
+    # their count as the item quantity: (10, "piece", 1).
+    if unit == "piece" and value is None and pack_count is not None:
+        return format(Decimal(pack_count), "f"), unit, 1
+    return value, unit, pack_count
+
 @dataclass(frozen=True)
 class PackageEvidence:
     item_quantity_value: Decimal | None
@@ -90,7 +103,9 @@ class PackageEvidence:
             if self.item_quantity_value is not None
             else None
         )
-        return value, self.item_quantity_unit, self.pack_count
+        return _fold_piece_signature(
+            value, self.item_quantity_unit, self.pack_count
+        )
 
 
 @dataclass(frozen=True)
@@ -120,7 +135,9 @@ class NormalizedOffer:
             if self.item_quantity_value is not None
             else None
         )
-        return value, self.item_quantity_unit, self.pack_count
+        return _fold_piece_signature(
+            value, self.item_quantity_unit, self.pack_count
+        )
 
     def identity_node_key(self) -> tuple[Any, ...]:
         return (
