@@ -19,6 +19,8 @@ from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.schemas import WeeklyOverviewOut, WeeklyRetailerOut
+from app.weekly_overview_service import weekly_overview
 from app.comparison_service import (
     family_view_out,
     get_family_comparison,
@@ -1350,3 +1352,33 @@ def comparison_family_detail(
             status_code=404, detail="Comparison family not found."
         )
     return family_view_out(view)
+
+
+@app.get(
+    "/api/v1/weekly-overview",
+    response_model=WeeklyOverviewOut,
+)
+def weekly_overview_endpoint(
+    week_start: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> WeeklyOverviewOut:
+    if week_start is None:
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+        week_start = today - timedelta(days=today.weekday())
+    overview = weekly_overview(db, week_start)
+    return WeeklyOverviewOut(
+        week_start=overview.week_start,
+        week_end=overview.week_end,
+        retailers=[
+            WeeklyRetailerOut(
+                source_chain=row.source_chain,
+                state=row.state,
+                total_offers=row.total_offers,
+                already_active=row.already_active,
+                starts_by_day=list(row.starts_by_day),
+                next_start=row.next_start,
+                last_collected_at=row.last_collected_at,
+            )
+            for row in overview.retailers
+        ],
+    )

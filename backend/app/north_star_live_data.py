@@ -17,6 +17,7 @@ from app.household_service import read_household
 from app.meal_service import meal_context, quantity_label
 from app.meal_pricing import INGREDIENTS, requirement_price
 from app.comparison_service import family_view_out, list_family_comparisons
+from app.weekly_overview_service import weekly_overview
 from app.models import OfferCandidateRecord
 from app.netto_booklets import build_netto_booklet
 from app.aldi_booklets import build_aldi_nord_booklet
@@ -284,6 +285,43 @@ def _family_comparison_rows(db, day):
     return rows
 
 
+
+_WEEK_STATE_LABELS = {
+    "available": "Ir akcijas",
+    "not_published_yet": "Jaunā nedēļa vēl nav sākusies",
+    "stale_data": "Dati novecojuši",
+    "no_offers": "Šonedēļ akciju nav",
+    "source_unavailable": "Nav datu",
+}
+_WEEK_DAY_LABELS = ("P", "O", "T", "C", "Pk", "S", "Sv")
+
+
+def _weekly_overview_rows(db, day):
+    """Template-ready weekly overview for the overview panel."""
+    week_start = day - timedelta(days=day.weekday())
+    overview = weekly_overview(db, week_start)
+    store_names = dict(STORES)
+    rows = []
+    for retailer in overview.retailers:
+        rows.append({
+            "chain": retailer.source_chain,
+            "store_name": store_names.get(retailer.source_chain, retailer.source_chain),
+            "state": retailer.state,
+            "state_label": _WEEK_STATE_LABELS[retailer.state],
+            "total_offers": retailer.total_offers,
+            "already_active": retailer.already_active,
+            "next_start_label": (
+                retailer.next_start.strftime("%d.%m.")
+                if retailer.next_start else None
+            ),
+            "days": [
+                {"label": label, "count": count}
+                for label, count in zip(_WEEK_DAY_LABELS, retailer.starts_by_day)
+            ],
+        })
+    return rows
+
+
 def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto"):
     state, version = read_household(db, household_id)
     def quote_for(row, *, favorite_id=None):
@@ -513,6 +551,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "ranked_stores": ranked, "best_store": best_single, "two_store_plan": pair, "pair_status": pair_status, "preferred_retailers": preferred, "branch_options": [branch_options[key] for key in sorted(branch_options)],
             "binding_choices": [item for item in shopping_rows if not item["checked"] and not item.get("meal_week")], "selected_product": selected, "overview_history": overview_history, "history_product_id": str(history_product.id) if history_product else None, "has_offers": bool(total_count), "available_count": total_count,
             "family_comparisons": _family_comparison_rows(db, day) if view == "overview" else [],
+            "weekly_overview": _weekly_overview_rows(db, day) if view == "overview" else [],
             "data_status": data_status,
             "query": query, "retailer": retailer, "sort": sort, "offset": offset, "next_offset": offset + 60 if offset + 60 < total_count else None,
             "previous_offset": max(0, offset - 60) if offset else None, "total_count": total_count,
