@@ -168,14 +168,46 @@ def _newness(meta: _WinnerMeta) -> tuple[datetime, str]:
     return (meta.collected_at, str(meta.id))
 
 
+def _cheap_signature(meta: _WinnerMeta) -> tuple[object, ...]:
+    """The _signature fields that need no normalization.
+
+    A winner can only share a full signature with a rescue winner when
+    these fields already match, so they are the exact prefilter for the
+    suppression grouping below.
+    """
+    return (
+        meta.state,
+        meta.source_chain,
+        meta.source_store_external_id,
+        meta.price_eur,
+        meta.valid_from,
+        meta.valid_until,
+        meta.source_url,
+    )
+
+
 def _suppress_physical_rescue_duplicates(
     winners: list[_WinnerMeta],
 ) -> list[_WinnerMeta]:
-    """Mirror completeness-rescue policy using winner-only metadata."""
+    """Mirror completeness-rescue policy using winner-only metadata.
+
+    Only a group containing a completeness-rescue winner can suppress
+    anything, and rescue winners are a handful of rows. Grouping is
+    therefore restricted to winners whose cheap signature matches a
+    rescue winner's; every other winner passes through untouched, in
+    the original order, exactly as the full grouping did.
+    """
+
+    rescue_cheap = {
+        _cheap_signature(winner) for winner in winners if winner.is_completeness_rescue
+    }
+    if not rescue_cheap:
+        return winners
 
     groups: dict[tuple[object, ...], list[int]] = {}
     for index, winner in enumerate(winners):
-        groups.setdefault(_signature(winner), []).append(index)
+        if _cheap_signature(winner) in rescue_cheap:
+            groups.setdefault(_signature(winner), []).append(index)
 
     suppressed: set[int] = set()
     for indexes in groups.values():
@@ -307,26 +339,19 @@ def _rescue_ids(db: Session) -> frozenset:
 
 
 def _pg_winner_rows(db: Session, effective_date: date):
-    """Winner metadata rows via the PostgreSQL fast path (see _PG_WINNER_SQL)."""
-    from types import SimpleNamespace
+    """Winner rows plus the rescue id set, via the PostgreSQL fast path.
 
+    The SQL returns is_completeness_rescue as false for every row; the
+    caller resolves the flag against the returned rescue id set while
+    building winner metadata (see _PG_RESCUE_IDS_SQL for why the flag
+    is not extracted per row).
+    """
     rows = db.execute(
         text(_PG_WINNER_SQL), {"effective_date": effective_date}
     ).all()
     if not rows:
-        return rows
-    rescue_ids = _rescue_ids(db)
-    if not rescue_ids:
-        return rows
-    return [
-        SimpleNamespace(
-            **{
-                **row._mapping,
-                "is_completeness_rescue": row.id in rescue_ids,
-            }
-        )
-        for row in rows
-    ]
+        return rows, frozenset()
+    return rows, _rescue_ids(db)
 
 
 def _winner_metadata_query(effective_date: date):
@@ -410,9 +435,12 @@ def load_sql_ranked_state_rows(
 
     winner_started = perf_counter()
     if db.get_bind().dialect.name == "postgresql":
-        result = _pg_winner_rows(db, effective_date)
+        result, rescue_ids = _pg_winner_rows(db, effective_date)
     else:
-        result = db.execute(_winner_metadata_query(effective_date)).all()
+        result, rescue_ids = (
+            db.execute(_winner_metadata_query(effective_date)).all(),
+            None,
+        )
     winners = [
         _WinnerMeta(
             id=row.id,
@@ -426,7 +454,11 @@ def load_sql_ranked_state_rows(
             valid_from=row.valid_from,
             valid_until=row.valid_until,
             source_url=str(row.source_url),
-            is_completeness_rescue=bool(row.is_completeness_rescue),
+            is_completeness_rescue=(
+                row.id in rescue_ids
+                if rescue_ids is not None
+                else bool(row.is_completeness_rescue)
+            ),
         )
         for row in result
     ]
