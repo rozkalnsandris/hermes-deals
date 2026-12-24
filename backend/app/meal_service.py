@@ -30,6 +30,15 @@ RECIPES = [
     {"id": "salmon_pasta", "name": "Pasta ar kūpinātu lasi un krējumu", "emoji": "🍝", "minutes": 20,
      "ingredients": [("pasta", "Makaroni", 400, "g"), ("salmon", "Lasis", 200, "g"), ("cream", "Krējums", 200, "ml"), ("cheese", "Siers", 50, "g")],
      "steps": ["Novāri makaronus pēc norādēm uz iepakojuma, nedaudz vārīšanas ūdens saglabā.", "Pannā uzsildi krējumu, pievieno strēmelēs sagrieztu kūpinātu lasi.", "Sajauc ar makaroniem, pārkaisi ar rīvētu sieru."]},
+    {"id": "feldsalat_salad", "name": "Lauku salāti ar tomātiem un sieru", "emoji": "🥗", "minutes": 15,
+     "ingredients": [("salad", "Salāti", 150, "g"), ("tomato", "Tomāti", 250, "g"), ("cheese", "Siers", 100, "g"), ("oil", "Eļļa", 20, "ml")],
+     "steps": ["Nomazgā salātus un tomātus, tomātus sagriez gabaliņos.", "Sieru sagriez kubiņos vai strēmelēs.", "Visu sajauc ar eļļu, pēc garšas pievieno sāli un piparus."]},
+    {"id": "potato_egg_pan", "name": "Kartupeļu panna ar olām un papriku", "emoji": "🍳", "minutes": 25,
+     "ingredients": [("potato", "Kartupeļi", 800, "g"), ("eggs", "Olas", 6, "gab."), ("pepper", "Paprika", 300, "g"), ("oil", "Eļļa", 20, "ml")],
+     "steps": ["Kartupeļus nomizo, sagriez šķēlītēs un novāri gandrīz mīkstus.", "Pannā eļļā apcep kartupeļus ar sagrieztu papriku līdz zeltaini.", "Pārlej ar sakultām olām un cep uz lēnas uguns, līdz olas sarecējušas."]},
+    {"id": "chicken_pepper_pan", "name": "Vistas panna ar papriku un tomātiem", "emoji": "🍗", "minutes": 30,
+     "ingredients": [("chicken", "Vistas fileja", 500, "g"), ("pepper", "Paprika", 300, "g"), ("tomato", "Tomāti", 250, "g"), ("oil", "Eļļa", 20, "ml")],
+     "steps": ["Vistas fileju sagriez gabaliņos un apcep eļļā līdz pilnīgai gatavībai.", "Pievieno sagrieztu papriku un tomātus, pasautē apmēram 10 minūtes.", "Pēc garšas pievieno sāli un piparus, pasniedz ar salātiem vai rīsiem."]},
 ]
 BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 DAYS = ["Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena", "Svētdiena"]
