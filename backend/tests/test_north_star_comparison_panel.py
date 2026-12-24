@@ -156,6 +156,7 @@ def test_comparison_panel_shows_family_best_price(data):
     groups = context["family_comparisons"]
     assert len(groups) == 1
     assert groups[0]["category_label"] == "Augļi"
+    assert groups[0]["family_count"] == 1
     family = groups[0]["families"][0]
     assert family["display_name"] == "Kulturheidelbeeren"
     assert family["comparable"] is True
@@ -169,6 +170,10 @@ def test_comparison_panel_shows_family_best_price(data):
     assert "Salīdzinājums" in page.text
     assert "13,30 €/kg" in page.text
     assert "logos/aldi_nord.svg" in page.text
+    # Categories render as accordions so the home page is not one
+    # long scroll; the first group starts open.
+    assert '<details class="comparison-group" open>' in page.text
+    assert "1 grupa" in page.text
 
     # Every comparison row opens its product; under the opened
     # product the rest of the group is visible.
