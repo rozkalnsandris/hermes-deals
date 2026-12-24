@@ -1,0 +1,51 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "feldsalat-150g",
+  "display_name": "Feldsalat",
+  "normalized_name": "feldsalat",
+  "variant_key": null,
+  "comparison_dimension": "mass",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Feldsalat",
+    "normalized_name": "feldsalat",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "150",
+    "item_quantity_unit": "g",
+    "pack_count": 1,
+    "gtin14": null,
+    "category_key": "vegetable"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "aldi_nord",
+     "source_offer_id": "6203",
+     "source_store_external_id": null,
+     "expect": {
+      "price_eur": "0.95",
+      "package_text_raw": "150-g-Schale"
+     }
+    },
+    {
+     "source_chain": "lidl",
+     "source_offer_id": "lidl-01a274ce-36e9-7849-af69-8500b7300c5f-p3-8",
+     "source_store_external_id": "DE06664",
+     "expect": {
+      "price_eur": "1.19",
+      "package_text_raw": "150 g"
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}

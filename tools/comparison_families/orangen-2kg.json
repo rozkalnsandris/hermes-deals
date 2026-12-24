@@ -1,0 +1,51 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "orangen-2kg",
+  "display_name": "Orangen",
+  "normalized_name": "orangen",
+  "variant_key": null,
+  "comparison_dimension": "mass",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Orangen",
+    "normalized_name": "orangen",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "2000",
+    "item_quantity_unit": "g",
+    "pack_count": 1,
+    "gtin14": null,
+    "category_key": "fruit"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "aldi_nord",
+     "source_offer_id": "61430000003",
+     "source_store_external_id": null,
+     "expect": {
+      "price_eur": "1.99",
+      "package_text_raw": "2-kg-Netz"
+     }
+    },
+    {
+     "source_chain": "lidl",
+     "source_offer_id": "lidl-01a274ce-36e9-7849-af69-8500b7300c5f-p52-0",
+     "source_store_external_id": "DE06664",
+     "expect": {
+      "price_eur": "1.88",
+      "package_text_raw": "2 kg"
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}

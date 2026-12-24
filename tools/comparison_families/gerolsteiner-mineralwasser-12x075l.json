@@ -1,0 +1,50 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "gerolsteiner-mineralwasser-12x075l",
+  "display_name": "Gerolsteiner Mineralwasser",
+  "normalized_name": "gerolsteiner mineralwasser",
+  "variant_key": null,
+  "comparison_dimension": "volume",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Gerolsteiner Mineralwasser",
+    "normalized_name": "gerolsteiner mineralwasser",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "750",
+    "item_quantity_unit": "ml",
+    "pack_count": 12,
+    "gtin14": null,
+    "category_key": "drinks"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "netto",
+     "source_offer_id": "434751:2026-12-21:2026-12-24",
+     "source_store_external_id": "5659",
+     "expect": {
+      "price_eur": "4.99",
+      "package_text_raw": "12 x 0,75 l"
+     }
+    },
+    {
+     "source_chain": "edeka",
+     "source_offer_id": "b0cca0f8-1549-42ce-929d-7d8eb1bf2244",
+     "source_store_external_id": "071897",
+     "expect": {
+      "price_eur": "5.49"
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}
