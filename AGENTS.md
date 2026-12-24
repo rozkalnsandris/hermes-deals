@@ -37,8 +37,7 @@ only UI — the legacy W3/W4 browser UI was deleted on 2026-12-24.
 ## RPi5-first — Muse is the primary operator (owner decision 2026-12-22)
 
 Owner decision, 2026-12-22: **Muse is now the primary operator (No. 1)
-for Hermes Deals and carries work through end to end.** Local adapter:
-`.github/rpi5-first-v1.json`; routing: `rpi5_first`.
+for Hermes Deals and carries work through end to end.**
 
 - All GitHub work for this repository goes through the **Raspberry Pi 5**:
   SSH to the RPi5 and use `git`/`gh` in the clean clone
