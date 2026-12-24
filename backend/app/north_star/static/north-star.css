@@ -27,3 +27,5 @@
 .weekly-rows{list-style:none;display:grid;gap:6px;margin:0;padding:0}.weekly-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;background:#fff;flex-wrap:wrap}.weekly-state{flex:1;min-width:120px;color:var(--muted)}.weekly-state-available{color:var(--green-dark);font-weight:550}.weekly-state-stale_data,.weekly-state-source_unavailable{color:#a1874d}.weekly-days{display:flex;gap:4px}.weekly-day{display:grid;justify-items:center;min-width:26px;padding:3px 2px;border-radius:5px;background:#f4f6f2;color:#a1aaa1}.weekly-day small{font-size:8px;letter-spacing:.4px}.weekly-day strong{font-size:11px}.weekly-day.has-offers{background:#e7f2e7;color:var(--green-dark)}
 
 .offer-status-expired{color:#b3261e;font-weight:550}.offer-alternative{color:var(--green-dark);font-weight:550}.list-tools{margin:10px 0 0}
+
+.suggestion-tag{display:inline-block;background:#e7f2e7;color:var(--green-dark);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:550}

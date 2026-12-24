@@ -638,6 +638,29 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         recipe.update(cost_label=money(used / recipe["servings"]) if complete else "—",
                       purchase_label=money(purchase) if complete else "—", known_cost_label=money(used) if covered else "—",
                       price_coverage=f"{covered}/{len(recipe['ingredients'])}", price_complete=complete, conditional_price_used=conditional_used)
+        recipe["_covered"] = covered
+        recipe["_used"] = used
+    # Deterministic weekly suggestions (#34): rank the catalogue by
+    # trusted price coverage, then by known cost per portion. A recipe
+    # with no trusted price at all is never suggested, and the label
+    # states the coverage it rests on - no hidden assumptions.
+    ranked_recipes = sorted(
+        (r for r in meals["recipes"] if r["_covered"]),
+        key=lambda r: (
+            -(r["_covered"] / len(r["ingredients"])),
+            r["_used"] / r["servings"],
+            r["name"].casefold(),
+        ),
+    )
+    for recipe in ranked_recipes[:2]:
+        recipe["suggested"] = True
+        recipe["suggestion_label"] = (
+            f"Ieteikums šonedēļ · cenas zināmas "
+            f"{recipe['_covered']}/{len(recipe['ingredients'])} sastāvdaļām"
+        )
+    for recipe in meals["recipes"] + [d["recipe"] for d in meals["planner"] if d["recipe"]]:
+        recipe.pop("_covered", None)
+        recipe.pop("_used", None)
     booklet = None
     if view == "booklets":
         booklet = _booklet_page_context(
