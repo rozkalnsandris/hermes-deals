@@ -166,7 +166,7 @@ def test_registered_http_endpoint(tmp_path,monkeypatch):
         assert client.get(url_path).status_code==200
         assert client.get("/ui/home/booklet-assets/kaufland/normal/70").status_code==404
         monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED","0")
-        assert client.get(url_path).status_code==404
+        assert client.get(url_path).status_code==200
 
 
 DEC_FLYER = "01a27e2d-a1a4-7f3d-a040-f97b1df8dd01"

@@ -14,7 +14,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,6 @@ from app.comparison_service import (
 )
 from app.schemas import ComparisonFamilyListOut, ComparisonFamilyOut
 from app.current_deals_service import build_current_deals, load_python_ranked_state_rows
-from app.household_ui_gate import HouseholdUiGate
 from app.models import CanonicalProduct, OfferCandidateRecord, OfferProductLink, SourceSnapshot
 from app.schemas import BasketCompareOut, BasketCompareRequest, BasketRetailerLineOut, BasketRetailerSummaryOut, CanonicalCatalogOut, CanonicalCatalogProductOut, CanonicalCurrentOfferOut, CanonicalCurrentOffersOut, CanonicalCurrentPriceComparisonOut, CanonicalPriceHistoryOut, CanonicalPriceObservationOut, CanonicalProductOut, CanonicalRetailerSummaryOut, CanonicalUiOverviewOut, CurrentDealOut, CurrentDealsOut, OfferCandidate, OfferCandidateOut, SourceChain, SourceSnapshotOut
 from app.settings import get_settings
@@ -62,7 +61,6 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
-app.add_middleware(HouseholdUiGate)
 
 app.include_router(netto_daily_special_router)
 app.include_router(weekly_special_router)
@@ -193,31 +191,15 @@ def latest_offers(
 
 
 
-UI_DIR = Path(__file__).resolve().parent / "ui"
-UI_INDEX_PATH = UI_DIR / "index.html"
-UI_STYLE_PATH = UI_DIR / "styles.css"
-UI_APP_PATH = UI_DIR / "app.js"
+@app.get("/ui", include_in_schema=False)
+@app.get("/ui/", include_in_schema=False)
+def legacy_ui_redirect() -> RedirectResponse:
+    """The legacy W3 browser bundle was removed on 2026-12-24.
 
-
-@app.get("/ui", response_class=HTMLResponse, include_in_schema=False)
-def family_ui() -> HTMLResponse:
-    if not UI_INDEX_PATH.exists():
-        raise HTTPException(status_code=503, detail="UI bundle is not available")
-    return HTMLResponse(UI_INDEX_PATH.read_text(encoding="utf-8"))
-
-
-@app.get("/ui/styles.css", include_in_schema=False)
-def family_ui_styles() -> FileResponse:
-    if not UI_STYLE_PATH.exists():
-        raise HTTPException(status_code=503, detail="UI stylesheet is not available")
-    return FileResponse(UI_STYLE_PATH, media_type="text/css")
-
-
-@app.get("/ui/app.js", include_in_schema=False)
-def family_ui_app() -> FileResponse:
-    if not UI_APP_PATH.exists():
-        raise HTTPException(status_code=503, detail="UI application bundle is not available")
-    return FileResponse(UI_APP_PATH, media_type="application/javascript")
+    The household (north-star) UI under /ui/home is the only UI;
+    old addresses redirect to it permanently.
+    """
+    return RedirectResponse(url="/ui/home", status_code=301)
 
 
 @app.get(
@@ -1060,9 +1042,6 @@ def canonical_product_price_history(
     )
 
 
-UI_REVIEW_PATH = Path(__file__).resolve().parent / "ui" / "review.html"
-
-
 def _review_get_or_404(
     db: Session,
     item_id: UUID,
@@ -1080,20 +1059,9 @@ def _review_conflict(exc: Exception) -> HTTPException:
     return HTTPException(status_code=409, detail=str(exc))
 
 
-@app.get(
-    "/ui/review",
-    response_class=HTMLResponse,
-    include_in_schema=False,
-)
-def review_ui() -> HTMLResponse:
-    if not UI_REVIEW_PATH.exists():
-        raise HTTPException(
-            status_code=503,
-            detail="Review UI bundle is not available",
-        )
-    return HTMLResponse(
-        UI_REVIEW_PATH.read_text(encoding="utf-8")
-    )
+@app.get("/ui/review", include_in_schema=False)
+def legacy_review_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/ui/home", status_code=301)
 
 
 @app.get("/api/v1/review-items")

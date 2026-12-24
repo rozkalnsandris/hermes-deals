@@ -139,7 +139,7 @@ def test_full_corpus_normal_zoom_navigation_and_http_route(tmp_path,monkeypatch)
         assert client.get(path).status_code==200
         assert client.get("/ui/home/booklet-assets/lidl/large/4").status_code==404
         monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED","0")
-        assert client.get(path).status_code==404
+        assert client.get(path).status_code==200
 
 
 @pytest.mark.parametrize("field,bad",[

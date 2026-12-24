@@ -39,25 +39,21 @@ def data(monkeypatch):
     engine.dispose()
 
 
-def test_household_ui_requires_explicit_server_opt_in(monkeypatch):
+def test_household_ui_is_the_only_ui(monkeypatch):
+    """The household UI serves unconditionally; the legacy bundle is gone."""
     monkeypatch.delenv("HERMES_HOUSEHOLD_UI_ENABLED", raising=False)
     with TestClient(runtime_app) as client:
-        for value in (None, "", "0", "true", " 1", "1 "):
-            if value is None:
-                monkeypatch.delenv("HERMES_HOUSEHOLD_UI_ENABLED", raising=False)
-            else:
-                monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", value)
-            assert client.get("/ui/home").status_code == 404
-            assert client.get("/ui/home/").status_code == 404
-            assert client.post("/ui/home/actions/add").status_code == 404
-            assert client.get("/ui/home/static/north-star.css").status_code == 404
-        assert client.get("/api/openapi.json").status_code == 200
-        assert client.get("/ui").status_code == 200
-        assert client.get("/api/health").status_code == 200
-        monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", "1")
         assert client.get("/ui/home/static/north-star.css").status_code == 200
-        monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", "0")
-        assert client.get("/ui/home/static/north-star.css").status_code == 404
+        assert client.get("/api/openapi.json").status_code == 200
+        assert client.get("/api/health").status_code == 200
+        legacy = client.get("/ui", follow_redirects=False)
+        assert legacy.status_code == 301
+        assert legacy.headers["location"] == "/ui/home"
+        review = client.get("/ui/review", follow_redirects=False)
+        assert review.status_code == 301
+        assert review.headers["location"] == "/ui/home"
+        assert client.get("/ui/app.js").status_code == 404
+        assert client.get("/ui/styles.css").status_code == 404
 
 
 def offer(db, *, name="Piens testam", price="1.29", chain="lidl", store="one", sku="milk", collected_day=1, **values):

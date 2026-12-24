@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from tests.ui_contract import read_family_ui_contract, ui_response_contract
 from datetime import date, datetime, timezone
 from decimal import Decimal
 import unittest
@@ -484,19 +483,6 @@ class CurrentDealsApiTest(unittest.TestCase):
         self.assertFalse(by_name["Unlinked milk"]["canonical_comparable"])
         self.assertIsNone(by_name["Unlinked milk"]["canonical_product_id"])
 
-    def test_ui_contains_dual_mode_deals_contract(self) -> None:
-        response = self.client.get("/ui")
-        self.assertEqual(response.status_code, 200)
-        for marker in (
-            "/api/v1/deals/current",
-            "Aktuālie piedāvājumi",
-            "Salīdzināmie produkti",
-            "Tikai retailer deal",
-            "Canonical salīdzināms",
-        ):
-            self.assertIn(marker, ui_response_contract(response))
-
-
     def test_phase5e_feature_counts(self) -> None:
         at=datetime(2026,7,25,8,0,tzinfo=timezone.utc)
         with self.Session.begin() as db:
@@ -565,13 +551,6 @@ class CurrentDealsApiTest(unittest.TestCase):
         body=self.client.get("/api/v1/deals/current?as_of=2026-07-25&sort=discount_desc").json()
         self.assertEqual([x["product_name_raw"] for x in body["deals"]],["Large","Small"])
 
-    def test_phase5e_ui_daily_use_contract(self) -> None:
-        response=self.client.get("/ui")
-        self.assertEqual(response.status_code,200)
-        for marker in ('data-feature="app"','data-feature="coupon"','data-feature="discount"','data-feature="image"',"discount_desc","quickDates","restoreUrl","syncUrl","Piedāvājuma detaļas"):
-            self.assertIn(marker,ui_response_contract(response))
-
-
     def test_phase5f_latest_snapshot_availability_is_separate_from_current_deals(self) -> None:
         at=datetime(2026,7,25,8,0,tzinfo=timezone.utc)
         with self.Session.begin() as db:
@@ -600,24 +579,6 @@ class CurrentDealsApiTest(unittest.TestCase):
         self.assertEqual(body["retailer_availability"]["aldi_nord"]["upcoming"],1)
         self.assertEqual(body["retailer_availability"]["netto"]["unknown"],1)
         self.assertEqual(body["retailer_availability"]["lidl"]["expired"],1)
-
-    def test_phase5f_ui_explains_latest_snapshot_availability(self) -> None:
-        response=self.client.get("/ui")
-        self.assertEqual(response.status_code,200)
-        for marker in (
-            "availabilityNote",
-            'data-offset="7"',
-            "retailer_availability",
-            "Jaunākie aktīvie bukleti",
-            "bez derīguma datuma",
-            'id="pagination"',
-            "PAGE_SIZE=12",
-            "renderDealPage",
-            "paginationItems",
-            "offset:String((currentPage-1)*PAGE_SIZE)",
-            "await loadGrid(false)",
-        ):
-            self.assertIn(marker,ui_response_contract(response))
 
     def test_phase5g_app_validity_extends_currentness(self) -> None:
         at = datetime(2026, 7, 27, 8, 0, tzinfo=timezone.utc)
@@ -701,20 +662,6 @@ class CurrentDealsApiTest(unittest.TestCase):
         self.assertEqual(set(by_id),{"future-a","future-b"})
         self.assertEqual(by_id["future-a"]["product_name_raw"],"Future A new")
         self.assertEqual(by_id["future-a"]["price_eur"],"1.50")
-
-    def test_ui_has_current_upcoming_switch(self) -> None:
-        response=self.client.get("/ui")
-        self.assertEqual(response.status_code,200)
-        for marker in (
-            'id="dealView"',
-            'data-deal-view="current"',
-            'data-deal-view="upcoming"',
-            "Drīzumā",
-            "view:dealView",
-            'dealView==="upcoming"',
-            "Šim filtram nav drīzumā gaidāmu piedāvājumu.",
-        ):
-            self.assertIn(marker,ui_response_contract(response))
 
     def test_offset_pagination_has_no_overlap_and_reports_total(self) -> None:
         at = datetime(2026, 7, 30, 8, 0, tzinfo=timezone.utc)

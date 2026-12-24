@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from tests.ui_contract import read_family_ui_contract, ui_response_contract
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -119,23 +118,6 @@ class LidlUnitBasisProductionTest(unittest.TestCase):
                 manual_snapshot=snapshot,
                 original_snapshot=snapshot,
             )
-
-    def test_review_and_family_ui_expose_unit_basis_controls(self):
-        ui = Path(__file__).resolve().parents[1] / "app" / "ui"
-        review = (ui / "review.html").read_text(encoding="utf-8")
-        family = read_family_ui_contract()
-        for token in (
-            'id="f_pricing_mode"',
-            'id="f_requires_app"',
-            'field("f_unit","Vienības cena €"',
-            'field("f_regular_unit","Parastā vienības cena €"',
-            'field("f_example_weight","Piemēra svars g"',
-        ):
-            self.assertIn(token, review)
-        self.assertIn("isUnitBasis", family)
-        self.assertIn("Piemēra cena", family)
-        self.assertIn("Cena pēc svara", family)
-
 
 if __name__ == "__main__":
     unittest.main()
