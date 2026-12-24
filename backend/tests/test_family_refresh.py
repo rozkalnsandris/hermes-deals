@@ -406,6 +406,9 @@ class CountFamilyApplyTest(unittest.TestCase):
             view = get_family_comparison(db, "test-avocado", date(2026, 12, 24))
             self.assertIsNotNone(view)
             self.assertTrue(view.result.comparison_available)
+            from app.comparison_service import family_view_out
+
+            self.assertEqual(family_view_out(view).display_unit, "gab.")
         finally:
             db.close()
             engine.dispose()

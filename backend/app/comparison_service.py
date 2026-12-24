@@ -54,7 +54,7 @@ from app.schemas import (
 _DISPLAY_BASIS: dict[str, tuple[str, str, Decimal]] = {
     "mass": ("kg", "g", Decimal("1000")),
     "volume": ("l", "ml", Decimal("1000")),
-    "count": ("count", "count", Decimal("1")),
+    "count": ("gab.", "count", Decimal("1")),
 }
 _UNIT_TO_BASIS: dict[str, Decimal] = {
     "g": Decimal("1"),
