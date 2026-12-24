@@ -55,6 +55,16 @@ class LidlFlyerParserTest(unittest.TestCase):
         self.assertEqual(str(offer.valid_until), "2026-12-24")
         self.assertEqual(offer.parser_version, "lidl-flyer-text-v1")
 
+    def test_editorial_blurb_is_not_a_product(self):
+        pdf = _pdf([
+            (14, 30, 23, "Ab Mo. 21.12. bis Do. 24.12."),
+            (14, 120, 10, "& Ein gemeinsames Projekt mit Lidl"),
+            (14, 140, 10, "für die Leseförderung."),
+            (14, 260, 40, "9.99*"),
+        ])
+        offers = parse_lidl_flyer_pdf(pdf, _context())
+        self.assertEqual(offers, [])
+
     def test_plus_tile_with_public_price(self):
         pdf = _pdf([
             (14, 120, 10, "Weihnachtsstrauß"),

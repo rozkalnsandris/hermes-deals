@@ -67,6 +67,17 @@ class KauflandParserTest(unittest.TestCase):
         self.assertEqual(str(offer.valid_until), "2026-12-24")
         self.assertEqual(offer.parser_version, "kaufland-web-v1")
 
+    def test_card_footnote_title_falls_back_to_subtitle(self):
+        offers = self.parse([_offer(
+            title="",
+            detailTitle="*Mit Kaufland Card",
+            subtitle="Kinder-Pyjama \u00bbHarry Potter\u00ab ",
+        )])
+        self.assertEqual(len(offers), 1)
+        self.assertEqual(
+            offers[0].product_name_raw, "Kinder-Pyjama \u00bbHarry Potter\u00ab"
+        )
+
     def test_loyalty_price_becomes_app_price(self):
         offers = self.parse([_offer(loyaltyFormattedPrice="2.49*", loyaltyDiscount=17)])
         self.assertEqual(offers[0].app_price_eur, Decimal("2.49"))

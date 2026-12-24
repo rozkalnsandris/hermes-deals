@@ -246,7 +246,7 @@
       "role": "production_flyer_textlayer_parser",
       "lifecycle": "active",
       "parser_version": "lidl-flyer-text-v1",
-      "sha256": "87dbc5a36d7cc5c44576d1767cfdc006a398b8d354dad90d09302f1d359f9733",
+      "sha256": "1b1236fb2cbc27b2176bb0ab5508584cc7ef3676ccef4b928779ead8216fb7f8",
       "runtime_imported": true
     }
   ],

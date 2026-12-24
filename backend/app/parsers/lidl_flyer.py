@@ -291,6 +291,13 @@ def _title(region, anchor) -> str | None:
     title = re.sub(r"\s+", " ", " ".join(parts)).strip(" -")
     if _HEADER.search(title) or title.startswith("Ab "):
         return None
+    # "& ..." is a continuation fragment of a text block, and a long
+    # sentence ending in a period is an editorial blurb (e.g. the
+    # reading-promotion project text), not a product name.
+    if title.startswith(("&", "*")):
+        return None
+    if title.endswith(".") and len(title.split()) >= 5:
+        return None
     if len(title) < 3 or not re.search(r"[A-Za-zÄÖÜäöüß]{3,}", title):
         return None
     return title
