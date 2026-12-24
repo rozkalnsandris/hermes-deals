@@ -361,6 +361,7 @@ def _family_comparison_rows(db, day):
     for group in result:
         group.pop("_order", None)
         group["families"].sort(key=lambda family: family["display_name"])
+        group["family_count"] = len(group["families"])
     return result
 
 
