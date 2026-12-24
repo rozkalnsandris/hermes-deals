@@ -62,6 +62,7 @@ _UNIT_TO_BASIS: dict[str, Decimal] = {
     "ml": Decimal("1"),
     "l": Decimal("1000"),
     "count": Decimal("1"),
+    "piece": Decimal("1"),
 }
 _UNIT_DIMENSION: dict[str, str] = {
     "g": "mass",
@@ -69,6 +70,7 @@ _UNIT_DIMENSION: dict[str, str] = {
     "ml": "volume",
     "l": "volume",
     "count": "count",
+    "piece": "count",
 }
 _UNIT_LABEL_RE = re.compile(
     r"^\s*(?:(\d+(?:[.,]\d+)?)\s*)?(kg|g|l|ml)\s*$", re.IGNORECASE
