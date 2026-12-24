@@ -292,6 +292,7 @@ def _family_comparison_rows(db, day):
                 # a separate brand label would only duplicate it.
                 brand = None
             offer_rows.append({
+                "offer_id": str(offer.offer_candidate_id),
                 "chain": offer.source_chain,
                 "store_name": store_names.get(offer.source_chain, offer.source_chain),
                 "product_name": offer.product_name_raw,
@@ -683,9 +684,48 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                 selected_row = None
         if selected_row:
             data = detail(selected_row)
+            comparison_quotes = [
+                quote_for(db.get(OfferCandidateRecord, o.offer_candidate_id))
+                for o in data.offers
+            ]
+            # If the product belongs to a comparison family, the
+            # detail shows the whole family group under the product,
+            # not only the offers of its own canonical product.
+            from app.comparison_models import ComparisonFamilyMember
+            from app.comparison_service import get_family_comparison
+            from app.models import OfferProductLink
+
+            link = db.scalars(
+                select(OfferProductLink).where(
+                    OfferProductLink.offer_candidate_id == selected_row.id
+                )
+            ).first()
+            if link is not None:
+                member = db.scalars(
+                    select(ComparisonFamilyMember).where(
+                        ComparisonFamilyMember.canonical_product_id
+                        == link.canonical_product_id,
+                        ComparisonFamilyMember.review_status == "accepted",
+                    )
+                ).first()
+                if member is not None:
+                    family_view = get_family_comparison(
+                        db, member.comparison_family_id, day
+                    )
+                    if family_view is not None:
+                        have = {o.offer_candidate_id for o in data.offers}
+                        have.add(selected_row.id)
+                        for fam_offer in family_view.offers:
+                            if fam_offer.offer_candidate_id in have:
+                                continue
+                            fam_row = db.get(
+                                OfferCandidateRecord, fam_offer.offer_candidate_id
+                            )
+                            if fam_row is not None:
+                                comparison_quotes.append(quote_for(fam_row))
             selected = {**quote_for(selected_row, favorite_id=favorite_latest.get(str(selected_row.id))),
                         **history_observation_fields(selected_row),
-                        "comparison": [quote_for(db.get(OfferCandidateRecord, o.offer_candidate_id)) for o in data.offers],
+                        "comparison": comparison_quotes,
                         "comparison_status": data.comparison_status, "history": history_view(data)}
     history_product = next((latest[key] for key in state["favorites"] if key in latest), None) if view == "overview" else None
     overview_history = history_view(detail(history_product)) if history_product else None

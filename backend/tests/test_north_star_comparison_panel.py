@@ -170,6 +170,25 @@ def test_comparison_panel_shows_family_best_price(data):
     assert "13,30 €/kg" in page.text
     assert "logos/aldi_nord.svg" in page.text
 
+    # Every comparison row opens its product; under the opened
+    # product the rest of the group is visible.
+    from app.models import OfferCandidateRecord
+    from sqlalchemy import select
+
+    aldi_row = db.scalars(
+        select(OfferCandidateRecord).where(
+            OfferCandidateRecord.source_offer_id == "67720000005"
+        )
+    ).first()
+    assert family["rows"][0]["offer_id"]
+    detail_page = client.get(
+        f"/ui/home/?view=overview&date=2026-12-24&product={aldi_row.id}"
+    )
+    assert detail_page.status_code == 200, detail_page.text
+    assert "Veikalu cenu salīdzinājums" in detail_page.text
+    assert "Kulturheidelbeeren" in detail_page.text
+    assert "Heidelbeeren" in detail_page.text
+
 
 ONE_MEMBER_SPEC = {
     "spec_version": 1,
@@ -281,6 +300,93 @@ def test_comparison_panel_suppresses_brand_already_in_uppercase_name(data):
     row = groups[0]["families"][0]["rows"][0]
     assert row["product_name"] == "KNOPPERS"
     assert row["brand"] is None
+
+
+BUTTER_SPEC = {
+    "spec_version": 1,
+    "family": {
+        "family_key": "butter-250g",
+        "display_name": "Butter",
+        "normalized_name": "butter",
+        "variant_key": None,
+        "comparison_dimension": "mass",
+        "status": "active",
+    },
+    "members": [
+        {
+            "canonical": {
+                "display_name": "Deutsche Markenbutter",
+                "normalized_name": "deutsche markenbutter",
+                "brand_display": "MILCHWOLKE",
+                "brand_normalized": "milchwolke",
+                "item_quantity_value": "250",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "dairy",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "aldi_nord",
+                    "source_offer_id": "1045200",
+                    "source_store_external_id": None,
+                    "expect": {"price_eur": "0.89", "package_text_raw": "250 g"},
+                }
+            ],
+        },
+        {
+            "canonical": {
+                "display_name": "Landliebe Butter",
+                "normalized_name": "landliebe butter",
+                "brand_display": "Landliebe",
+                "brand_normalized": "landliebe",
+                "item_quantity_value": "250",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "dairy",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "netto",
+                    "source_offer_id": "14649:2026-12-21:2026-12-24",
+                    "source_store_external_id": "5659",
+                    "expect": {"price_eur": "0.88", "package_text_raw": "250 g"},
+                }
+            ],
+        },
+    ],
+    "audit": {"reason": "panel family detail test"},
+}
+
+
+def test_opened_product_shows_whole_family(data):
+    db, client = data
+    _offer(db, "aldi_nord", None, "1045200",
+           "Deutsche Markenbutter", "250 g", "0.89")
+    _offer(db, "netto", "5659", "14649:2026-12-21:2026-12-24",
+           "Landliebe Butter", "250 g", "0.88")
+    apply_spec(db, BUTTER_SPEC)
+
+    from app.models import OfferCandidateRecord
+    from sqlalchemy import select
+
+    aldi_row = db.scalars(
+        select(OfferCandidateRecord).where(
+            OfferCandidateRecord.source_offer_id == "1045200"
+        )
+    ).first()
+    page = client.get(
+        f"/ui/home/?view=overview&date=2026-12-24&product={aldi_row.id}"
+    )
+    assert page.status_code == 200, page.text
+    assert "Veikalu cenu salīdzinājums" in page.text
+    # The other manufacturer's offer from the same family is listed
+    # under the opened product even though it is a different
+    # canonical product.
+    assert "Landliebe Butter" in page.text
 
 
 def test_comparison_panel_hidden_without_families(data):
