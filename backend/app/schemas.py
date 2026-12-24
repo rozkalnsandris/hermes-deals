@@ -423,3 +423,51 @@ class CurrentDealsOut(BaseModel):
     availability_counts: AvailabilityCountsOut
     retailer_availability: dict[str, AvailabilityCountsOut]
     deals: list[CurrentDealOut]
+
+
+class ComparisonFamilyOfferOut(BaseModel):
+    offer_candidate_id: UUID
+    canonical_product_id: UUID | None
+    source_chain: str
+    source_store_external_id: str | None
+    source_offer_id: str
+    product_name_raw: str
+    brand_display: str | None
+    package_text_raw: str | None
+    price_eur: Decimal | None
+    regular_price_eur: Decimal | None
+    normalized_unit_price_eur: Decimal | None
+    normalized_display_unit: str | None
+    pricing_mode: str
+    pricing_basis: str
+    family_membership_accepted: bool
+    pricing_ready: bool
+    blocked_reason: str | None
+    valid_from: date | None
+    valid_until: date | None
+    source_url: str
+    snapshot_sha256: str | None
+
+
+class ComparisonFamilyOut(BaseModel):
+    family_key: str
+    display_name: str
+    normalized_name: str
+    variant_key: str | None
+    comparison_dimension: str
+    display_unit: str
+    status: str
+    identity_equivalent: bool = False
+    comparison_available: bool
+    comparable_offer_count: int
+    blocked_offer_count: int
+    lowest_normalized_unit_price_eur: Decimal | None
+    lowest_source_chain: str | None
+    normalized_unit_price_spread_eur: Decimal | None
+    package_price_comparison_available: bool
+    offers: list[ComparisonFamilyOfferOut]
+
+
+class ComparisonFamilyListOut(BaseModel):
+    as_of: date
+    families: list[ComparisonFamilyOut]

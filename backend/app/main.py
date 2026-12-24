@@ -19,6 +19,12 @@ from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.comparison_service import (
+    family_view_out,
+    get_family_comparison,
+    list_family_comparisons,
+)
+from app.schemas import ComparisonFamilyListOut, ComparisonFamilyOut
 from app.current_deals_service import build_current_deals, load_python_ranked_state_rows
 from app.household_ui_gate import HouseholdUiGate
 from app.models import CanonicalProduct, OfferCandidateRecord, OfferProductLink, SourceSnapshot
@@ -1302,3 +1308,45 @@ def approve_scope_only_review_item_route(
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return review_item_dict(db, row, include_revisions=True)
+
+
+@app.get(
+    "/api/v1/comparison-families",
+    response_model=ComparisonFamilyListOut,
+)
+def comparison_families(
+    as_of: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> ComparisonFamilyListOut:
+    effective_date = (
+        as_of
+        if as_of is not None
+        else datetime.now(ZoneInfo("Europe/Berlin")).date()
+    )
+    views = list_family_comparisons(db, effective_date)
+    return ComparisonFamilyListOut(
+        as_of=effective_date,
+        families=[family_view_out(view) for view in views],
+    )
+
+
+@app.get(
+    "/api/v1/comparison-families/{family_key}",
+    response_model=ComparisonFamilyOut,
+)
+def comparison_family_detail(
+    family_key: str,
+    as_of: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> ComparisonFamilyOut:
+    effective_date = (
+        as_of
+        if as_of is not None
+        else datetime.now(ZoneInfo("Europe/Berlin")).date()
+    )
+    view = get_family_comparison(db, family_key, effective_date)
+    if view is None:
+        raise HTTPException(
+            status_code=404, detail="Comparison family not found."
+        )
+    return family_view_out(view)
