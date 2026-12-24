@@ -1,7 +1,7 @@
 # Hermes Deals — product goal and Web UI north star
 
 > **Status:** product-vision / UX north-star document.
-> This document describes **why Hermes Deals exists** and **what the family-facing product should ultimately enable**. It does **not** override the canonical technical Web architecture in [`WEB_ARCHITECTURE.md`](WEB_ARCHITECTURE.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), `.github/web-architecture-v1.json`, or the active GitHub execution roadmap.
+> This document describes **why Hermes Deals exists** and **what the family-facing product should ultimately enable**. Technical architecture lives in [`ARCHITECTURE.md`](ARCHITECTURE.md); the living product roadmap is the vision issue #36.
 
 ## Product thesis
 
@@ -230,7 +230,6 @@ FastAPI + PostgreSQL + Jinja + HTMX
 
 See:
 
-- [`WEB_ARCHITECTURE.md`](WEB_ARCHITECTURE.md)
 - [`ARCHITECTURE.md`](ARCHITECTURE.md)
 - [`ROADMAP.md`](ROADMAP.md)
 - [GitHub issue #319](https://github.com/rozkalnsandris/hermes-deals/issues/319)

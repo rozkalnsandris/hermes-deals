@@ -51,6 +51,14 @@ MATCHER_VERSION = "family-canary-v1"
 MATCH_METHOD = "exact_identity_human_review"
 LINK_METHOD = "exact_identity_human_review"
 
+REFRESH_MATCHER_VERSION = "family-refresh-v1"
+REFRESH_MATCH_METHOD = "strict_name_package_rematch"
+REFRESH_LINK_METHOD = "strict_name_package_rematch"
+REFRESH_REASON = (
+    "family refresh: same chain/store, normalized name and package "
+    "signature as the seeded canonical"
+)
+
 
 class SpecError(RuntimeError):
     pass
@@ -466,6 +474,330 @@ def rollback_spec(db: Session, spec: dict, *, dry_run: bool = False) -> list[str
     return plan
 
 
+def _canonical_signature(canonical: CanonicalProduct) -> tuple:
+    # The stored Numeric value carries scale (125.0000); the product
+    # normalizer emits plain integers (125). Normalize before formatting
+    # so the two signatures are comparable.
+    return (
+        (
+            format(Decimal(canonical.item_quantity_value).normalize(), "f")
+            if canonical.item_quantity_value is not None
+            else None
+        ),
+        canonical.item_quantity_unit,
+        canonical.pack_count,
+    )
+
+
+def _link_offer_refresh(
+    db: Session,
+    offer: OfferCandidateRecord,
+    normalized,
+    canonical: CanonicalProduct,
+    *,
+    family_key: str,
+    dimension: str,
+    decided_at: datetime,
+) -> list[str]:
+    """Idempotently create normalization/candidate/link/pricing rows for
+    one offer -> canonical pair, mirroring apply_spec's write path but
+    stamped with the refresh workflow identity."""
+    plan: list[str] = []
+    audit = {"workflow": REFRESH_MATCHER_VERSION}
+    normalization = db.scalars(
+        select(OfferNormalization).where(
+            OfferNormalization.offer_candidate_id == offer.id,
+            OfferNormalization.normalizer_version == NORMALIZER_VERSION,
+        )
+    ).first()
+    if normalization is None:
+        normalization = OfferNormalization(
+            id=uuid.uuid4(),
+            offer_candidate_id=offer.id,
+            normalizer_version=NORMALIZER_VERSION,
+            normalized_name=normalized.normalized_name,
+            normalized_brand=normalized.normalized_brand,
+            item_quantity_value=normalized.item_quantity_value,
+            item_quantity_unit=normalized.item_quantity_unit,
+            pack_count=normalized.pack_count,
+            gtin14=normalized.gtin14,
+            category_key=canonical.category_key,
+            evidence_json={
+                "package_parse_method": normalized.package_parse_method,
+                "workflow": REFRESH_MATCHER_VERSION,
+            },
+        )
+        db.add(normalization)
+        db.flush()
+        plan.append(
+            f"CREATE normalization {offer.source_chain}/{offer.source_offer_id}"
+        )
+    candidate = db.scalars(
+        select(ProductMatchCandidate).where(
+            ProductMatchCandidate.offer_normalization_id == normalization.id,
+            ProductMatchCandidate.canonical_product_id == canonical.id,
+            ProductMatchCandidate.matcher_version == REFRESH_MATCHER_VERSION,
+        )
+    ).first()
+    if candidate is None:
+        snapshot = db.get(SourceSnapshot, offer.snapshot_id)
+        candidate = ProductMatchCandidate(
+            id=uuid.uuid4(),
+            offer_candidate_id=offer.id,
+            offer_normalization_id=normalization.id,
+            canonical_product_id=canonical.id,
+            matcher_version=REFRESH_MATCHER_VERSION,
+            match_method=REFRESH_MATCH_METHOD,
+            confidence=Decimal("1"),
+            evidence_json={
+                "family_key": family_key,
+                "source_snapshot_sha256": snapshot.sha256 if snapshot else None,
+                "spec_audit": audit,
+            },
+            review_status="accepted",
+            decision_reason=REFRESH_REASON,
+            decided_at=decided_at,
+        )
+        db.add(candidate)
+        db.flush()
+        plan.append(
+            f"CREATE match candidate {offer.source_chain}/{offer.source_offer_id}"
+        )
+    link = db.scalars(
+        select(OfferProductLink).where(
+            OfferProductLink.offer_candidate_id == offer.id,
+            OfferProductLink.canonical_product_id == canonical.id,
+        )
+    ).first()
+    if link is None:
+        db.add(
+            OfferProductLink(
+                id=uuid.uuid4(),
+                offer_candidate_id=offer.id,
+                canonical_product_id=canonical.id,
+                source_match_candidate_id=candidate.id,
+                link_method=REFRESH_LINK_METHOD,
+                confidence=Decimal("1"),
+            )
+        )
+        plan.append(
+            f"LINK {offer.source_chain}/{offer.source_offer_id} "
+            f"-> {canonical.display_name!r} price={offer.price_eur}"
+        )
+    pricing = db.scalars(
+        select(OfferPricingNormalization).where(
+            OfferPricingNormalization.offer_candidate_id == offer.id
+        )
+    ).first()
+    if pricing is None and canonical.item_quantity_value is not None:
+        unit_price = _price_per_display_unit(
+            offer.price_eur,
+            canonical.item_quantity_value * Decimal(canonical.pack_count or 1),
+            canonical.item_quantity_unit,
+            dimension,
+        )
+        if unit_price is not None:
+            display_unit = {"mass": "kg", "volume": "l", "count": "count"}[
+                dimension
+            ]
+            db.add(
+                OfferPricingNormalization(
+                    id=uuid.uuid4(),
+                    offer_candidate_id=offer.id,
+                    normalizer_version=PRICING_NORMALIZER_VERSION,
+                    pricing_mode="fixed_package",
+                    advertised_price_eur=offer.price_eur,
+                    basis_quantity_value=Decimal("1"),
+                    basis_quantity_unit=display_unit,
+                    normalized_unit_price_eur=unit_price,
+                    fixed_item_quantity_value=canonical.item_quantity_value,
+                    fixed_item_quantity_unit=canonical.item_quantity_unit,
+                    confidence=Decimal("1"),
+                    review_status="accepted",
+                    evidence_json={
+                        "derivation": "package price / canonical package quantity",
+                        "family_key": family_key,
+                        "workflow": REFRESH_MATCHER_VERSION,
+                    },
+                )
+            )
+            plan.append(
+                f"CREATE pricing {offer.source_chain}/{offer.source_offer_id}"
+                f" -> {unit_price} EUR/{display_unit}"
+            )
+    return plan
+
+
+def refresh_links(
+    db: Session, *, as_of, dry_run: bool = False
+) -> list[str]:
+    """Re-link new campaign offers to seeded comparison canonicals.
+
+    Comparison families resolve current offers through seed identities:
+    one linked offer row per (chain, store, source_offer_id). Retailers
+    with campaign-scoped identities (Netto, Kaufland, Lidl) mint a new
+    identity every campaign, so their families would go dark after the
+    seed week. This refresh finds, for every canonical in an active
+    family, current/upcoming offer rows from the same chain and store
+    whose recomputed normalized name and package signature exactly
+    match the canonical, and seeds a link for the new identity.
+
+    Fail-closed rules: the canonical must carry a package quantity;
+    the match must be the only candidate identity for that canonical
+    and retailer in the window; ambiguous or signature-mismatched
+    offers are reported and skipped, never guessed.
+    """
+    from datetime import timedelta
+
+    plan: list[str] = []
+    decided_at = datetime.now(timezone.utc)
+    window_start = datetime.combine(
+        as_of - timedelta(days=21), datetime.min.time(), tzinfo=timezone.utc
+    )
+    memberships = list(
+        db.execute(
+            select(ComparisonFamilyMember, ComparisonFamily, CanonicalProduct)
+            .join(
+                ComparisonFamily,
+                ComparisonFamilyMember.comparison_family_id == ComparisonFamily.id,
+            )
+            .join(
+                CanonicalProduct,
+                ComparisonFamilyMember.canonical_product_id == CanonicalProduct.id,
+            )
+            .where(
+                ComparisonFamilyMember.review_status == "accepted",
+                ComparisonFamily.status == "active",
+            )
+        ).all()
+    )
+    linked_count = 0
+    skipped_count = 0
+    for member, family, canonical in memberships:
+        label = f"{family.family_key}/{canonical.display_name!r}"
+        if canonical.item_quantity_value is None:
+            plan.append(f"SKIP {label}: canonical has no package quantity")
+            skipped_count += 1
+            continue
+        signature = _canonical_signature(canonical)
+        known_rows = list(
+            db.execute(
+                select(
+                    OfferCandidateRecord.source_chain,
+                    OfferCandidateRecord.source_store_external_id,
+                    OfferCandidateRecord.source_offer_id,
+                )
+                .join(
+                    OfferProductLink,
+                    OfferProductLink.offer_candidate_id == OfferCandidateRecord.id,
+                )
+                .where(OfferProductLink.canonical_product_id == canonical.id)
+                .distinct()
+            ).all()
+        )
+        known_identities = {tuple(row) for row in known_rows}
+        scopes = {(row[0], row[1]) for row in known_rows}
+        if not scopes:
+            plan.append(f"SKIP {label}: no seed links")
+            skipped_count += 1
+            continue
+        candidates: dict[tuple, OfferCandidateRecord] = {}
+        for chain, store in scopes:
+            rows = db.scalars(
+                select(OfferCandidateRecord)
+                .where(
+                    OfferCandidateRecord.source_chain == chain,
+                    OfferCandidateRecord.source_store_external_id.is_not_distinct_from(
+                        store
+                    ),
+                    OfferCandidateRecord.source_offer_id.is_not(None),
+                    OfferCandidateRecord.valid_until.is_not(None),
+                    OfferCandidateRecord.valid_until >= as_of,
+                    OfferCandidateRecord.collected_at >= window_start,
+                )
+                .order_by(
+                    OfferCandidateRecord.collected_at.desc(),
+                    OfferCandidateRecord.id.asc(),
+                )
+            ).all()
+            for offer in rows:
+                identity = (
+                    offer.source_chain,
+                    offer.source_store_external_id,
+                    offer.source_offer_id,
+                )
+                if identity in known_identities or identity in candidates:
+                    continue
+                if offer.pricing_mode not in (None, "fixed_package"):
+                    continue
+                normalized = normalize_offer_fields(
+                    offer_candidate_id=str(offer.id),
+                    source_chain=offer.source_chain,
+                    source_store_external_id=offer.source_store_external_id,
+                    source_offer_id=offer.source_offer_id,
+                    product_name_raw=offer.product_name_raw,
+                    brand_raw=offer.brand_raw,
+                    package_text_raw=offer.package_text_raw,
+                    raw_payload=offer.raw_payload or {},
+                    source_image_url=offer.source_image_url,
+                )
+                if normalized.normalized_name != canonical.normalized_name:
+                    continue
+                if normalized.package_signature() != signature:
+                    continue
+                candidates[identity] = offer
+        by_scope: dict[tuple, list[tuple]] = {}
+        for identity in candidates:
+            by_scope.setdefault((identity[0], identity[1]), []).append(identity)
+        for scope, identities in sorted(by_scope.items()):
+            if len(identities) > 1:
+                plan.append(
+                    f"SKIP {label} at {scope}: ambiguous, "
+                    f"{len(identities)} matching identities"
+                )
+                skipped_count += 1
+                continue
+            identity = identities[0]
+            offer = candidates[identity]
+            normalized = normalize_offer_fields(
+                offer_candidate_id=str(offer.id),
+                source_chain=offer.source_chain,
+                source_store_external_id=offer.source_store_external_id,
+                source_offer_id=offer.source_offer_id,
+                product_name_raw=offer.product_name_raw,
+                brand_raw=offer.brand_raw,
+                package_text_raw=offer.package_text_raw,
+                raw_payload=offer.raw_payload or {},
+                source_image_url=offer.source_image_url,
+            )
+            if dry_run:
+                plan.append(
+                    f"WOULD LINK {offer.source_chain}/{offer.source_offer_id}"
+                    f" -> {canonical.display_name!r} price={offer.price_eur}"
+                )
+                linked_count += 1
+                continue
+            plan.extend(
+                _link_offer_refresh(
+                    db,
+                    offer,
+                    normalized,
+                    canonical,
+                    family_key=family.family_key,
+                    dimension=family.comparison_dimension,
+                    decided_at=decided_at,
+                )
+            )
+            linked_count += 1
+    if not dry_run:
+        db.commit()
+    plan.append(
+        f"REFRESH SUMMARY: {linked_count} linked, {skipped_count} skipped, "
+        f"{len(memberships)} family members checked"
+    )
+    return plan
+
+
 def _load_spec(path: str) -> dict:
     raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     return json.loads(raw)
@@ -478,14 +810,25 @@ def main(argv: list[str] | None = None) -> int:
         cmd = sub.add_parser(name)
         cmd.add_argument("--spec", required=True)
         cmd.add_argument("--dry-run", action="store_true")
+    refresh_cmd = sub.add_parser("refresh")
+    refresh_cmd.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    spec = _load_spec(args.spec)
     db = SessionLocal()
     try:
-        if args.command == "apply":
-            lines = apply_spec(db, spec, dry_run=args.dry_run)
+        if args.command == "refresh":
+            from zoneinfo import ZoneInfo
+
+            lines = refresh_links(
+                db,
+                as_of=datetime.now(ZoneInfo("Europe/Berlin")).date(),
+                dry_run=args.dry_run,
+            )
         else:
-            lines = rollback_spec(db, spec, dry_run=args.dry_run)
+            spec = _load_spec(args.spec)
+            if args.command == "apply":
+                lines = apply_spec(db, spec, dry_run=args.dry_run)
+            else:
+                lines = rollback_spec(db, spec, dry_run=args.dry_run)
     except SpecError as exc:
         db.rollback()
         print(f"ABORT: {exc}", file=sys.stderr)
