@@ -21,7 +21,14 @@ SIMPLE_PACKAGE = re.compile(
 )
 
 
-def package_amount(row, unit):
+# Household decision (2026-12-24): for cream only, a package printed
+# in grams counts as the same amount in millilitres. Whipping cream's
+# density is ~1 g/ml and retailers print it both ways ("200 g" at
+# Lidl); every other ingredient keeps the strict unit match.
+_GRAM_VOLUME_INGREDIENTS = frozenset({"cream"})
+
+
+def package_amount(row, unit, ingredient_key=None):
     if row.pricing_mode not in {None, "fixed_package"}:
         return None
     text = (row.package_text_raw or "").strip()
@@ -30,13 +37,18 @@ def package_amount(row, unit):
     parsed = parse_package_text(text)
     expected = {"g": "g", "ml": "ml", "gab.": "piece"}.get(unit)
     if parsed.item_quantity_unit != expected:
-        return None
+        if not (
+            expected == "ml"
+            and parsed.item_quantity_unit == "g"
+            and ingredient_key in _GRAM_VOLUME_INGREDIENTS
+        ):
+            return None
     count = parsed.pack_count or 1
     return Decimal(count) if expected == "piece" else parsed.item_quantity_value * count if parsed.item_quantity_value else None
 
 
-def requirement_price(row, amount, unit, pack_price):
-    size = package_amount(row, unit)
+def requirement_price(row, amount, unit, pack_price, ingredient_key=None):
+    size = package_amount(row, unit, ingredient_key)
     if not size or pack_price is None:
         return None
     ratio = Decimal(amount) / size
