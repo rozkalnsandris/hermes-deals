@@ -299,5 +299,47 @@
     "line": 4,
     "commit": "21b2d0748e7645cbca48de761f22b0fa37f550c4",
     "reason": "Deterministic comparison-family identifier assigned to family_key in a seed spec; not a credential."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "tools/comparison_families/chio-tortillas-110g.json",
+    "line": 4,
+    "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
+    "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "tools/comparison_families/ehrmann-grand-dessert-190g.json",
+    "line": 4,
+    "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
+    "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "tools/comparison_families/feldsalat-150g.json",
+    "line": 4,
+    "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
+    "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "tools/comparison_families/galbani-mascarpone-500g.json",
+    "line": 4,
+    "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
+    "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "tools/comparison_families/nesquik-350g.json",
+    "line": 4,
+    "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
+    "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "tools/comparison_families/weizenmischbrot-1kg.json",
+    "line": 4,
+    "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
+    "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
   }
 ]
