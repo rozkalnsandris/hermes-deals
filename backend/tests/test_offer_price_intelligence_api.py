@@ -248,3 +248,31 @@ def test_history_summary_does_not_infer_trend_from_intraday_or_ambiguous_prices(
     selected.pricing_mode = "unknown"
     db.flush()
     assert summarize_price_history(build_offer_price_intelligence(db, selected.id, as_of=date(2026,9,2))) is None
+
+
+def test_history_summary_flags_lowest_observed_price(data):
+    from app.price_intelligence import build_offer_price_intelligence, summarize_price_history
+    db, client = data
+    offer(db, day=1, price="3")
+    offer(db, day=2, price="2")
+    selected = offer(db, day=3, price="2")
+    summary = summarize_price_history(
+        build_offer_price_intelligence(db, selected.id, as_of=date(2026, 9, 3)))
+    assert summary["is_lowest"] is True
+    assert summary["minimum_day"] == date(2026, 9, 3)
+
+
+def test_history_summary_lowest_needs_history_and_tracks_the_day(data):
+    from app.price_intelligence import build_offer_price_intelligence, summarize_price_history
+    db, client = data
+    first_offer = offer(db, day=1, price="2")
+    selected = offer(db, day=2, price="3")
+    summary = summarize_price_history(
+        build_offer_price_intelligence(db, selected.id, as_of=date(2026, 9, 2)))
+    assert summary["is_lowest"] is False
+    assert summary["minimum_day"] == date(2026, 9, 1)
+    # A single observation day is never called the lowest.
+    first = summarize_price_history(
+        build_offer_price_intelligence(db, first_offer.id, as_of=date(2026, 9, 1)))
+    assert first["is_lowest"] is False
+
