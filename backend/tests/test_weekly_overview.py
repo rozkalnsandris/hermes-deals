@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import uuid
 
@@ -160,3 +160,17 @@ def test_api_and_panel(data):
     assert page.status_code == 200, page.text
     assert "weekly-panel" in page.text
     assert "Ir akcijas" in page.text
+
+
+def test_weekly_overview_endpoint_defaults_to_current_week(data):
+    # Regression: the default-week branch used timedelta without importing
+    # it in app.main, so a parameterless request returned 500. The UI
+    # always passes a week, which is why this only showed in API logs.
+    _db, client = data
+    response = client.get("/api/v1/weekly-overview")
+    assert response.status_code == 200
+    payload = response.json()
+    week_start = date.fromisoformat(payload["week_start"])
+    assert week_start.weekday() == 0
+    assert date.fromisoformat(payload["week_end"]) == week_start + timedelta(days=6)
+    assert len(payload["retailers"]) == 5
