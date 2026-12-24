@@ -146,6 +146,7 @@ def history_view(details):
         summary = {**summary, "price_label": money(summary["price"]), "minimum_label": money(summary["minimum"]),
                    "maximum_label": money(summary["maximum"]), "change_label": money(abs(change)) if change is not None else None,
                    "start_label": summary["start"].strftime("%d.%m.%Y"), "end_label": summary["end"].strftime("%d.%m.%Y"),
+                   "minimum_day_label": summary["minimum_day"].strftime("%d.%m.%Y"),
                    "previous_day_label": summary["previous_day"].strftime("%d.%m.%Y") if summary["previous_day"] else None}
     def local_stamp(value):
         aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value

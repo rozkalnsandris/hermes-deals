@@ -162,7 +162,12 @@ def summarize_price_history(details: OfferPriceIntelligence):
     previous_prices = {row.comparison_price_eur for row in earlier if stamp(row) == previous_stamp}
     previous = next(iter(previous_prices)) if len(previous_prices) == 1 else None
     price = selected.comparison_price_eur
-    return {"price": price, "minimum": min(row.comparison_price_eur for row in rows),
+    minimum = min(row.comparison_price_eur for row in rows)
+    minimum_day = max(stamp(row).date() for row in rows
+                      if row.comparison_price_eur == minimum)
+    return {"price": price, "minimum": minimum,
+            "minimum_day": minimum_day,
+            "is_lowest": price == minimum and len(days) >= 2,
             "maximum": max(row.comparison_price_eur for row in rows), "observation_count": len(rows),
             "day_count": len(days), "start": min(days), "end": max(days),
             "previous": previous, "previous_day": previous_stamp.date() if previous is not None else None,
