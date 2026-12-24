@@ -9,7 +9,7 @@ from time import perf_counter
 from typing import Any, Iterator
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.orm import Session, defer
 
 from app.models import OfferCandidateRecord
@@ -207,6 +207,128 @@ def _suppress_physical_rescue_duplicates(
     ]
 
 
+# PostgreSQL fast path for winner selection. The ORM window-function query
+# in _winner_metadata_query ranks every historical row on every cold load
+# (measured ~1.4 s over ~72k rows on the production Pi). DISTINCT ON with
+# the identity index (migration 0011) selects the same winners in ~150 ms:
+# same partition keys (state, chain, store, offer id), same ordering
+# (collected_at DESC, id DESC) and the same state expression. The
+# completeness-rescue marker is resolved separately (_PG_RESCUE_IDS_SQL).
+# Equivalence against the ORM query is verified on production data before
+# rollout; SQLite (tests) keeps the ORM query.
+_PG_WINNER_SQL = """
+WITH classified AS (
+  SELECT id, source_chain, source_store_external_id, source_offer_id,
+         collected_at,
+    CASE
+      WHEN (valid_from IS NOT NULL AND valid_until IS NOT NULL
+            AND valid_from <= :effective_date AND valid_until >= :effective_date)
+        OR (app_price_eur IS NOT NULL AND app_valid_from IS NOT NULL
+            AND app_valid_until IS NOT NULL
+            AND app_valid_from <= :effective_date
+            AND app_valid_until >= :effective_date)
+      THEN 'current'
+      WHEN (valid_from IS NOT NULL AND valid_until IS NOT NULL
+            AND valid_from > :effective_date)
+        OR (app_price_eur IS NOT NULL AND app_valid_from IS NOT NULL
+            AND app_valid_until IS NOT NULL
+            AND app_valid_from > :effective_date)
+      THEN 'upcoming'
+      WHEN ((valid_from IS NOT NULL AND valid_until IS NOT NULL)
+            OR (app_price_eur IS NOT NULL AND app_valid_from IS NOT NULL
+                AND app_valid_until IS NOT NULL))
+        AND (valid_from IS NULL OR valid_until IS NULL
+             OR valid_until < :effective_date)
+        AND (app_price_eur IS NULL OR app_valid_from IS NULL
+             OR app_valid_until IS NULL OR app_valid_until < :effective_date)
+      THEN 'expired'
+      ELSE 'unknown'
+    END AS state
+  FROM offer_candidates
+  WHERE source_offer_id IS NOT NULL
+),
+winners AS (
+  SELECT DISTINCT ON (state, source_chain, source_store_external_id,
+                      source_offer_id)
+    id, state
+  FROM classified
+  ORDER BY state, source_chain, source_store_external_id, source_offer_id,
+           collected_at DESC, id DESC
+)
+SELECT winners.state AS state,
+       offer_candidates.id AS id,
+       offer_candidates.source_chain AS source_chain,
+       offer_candidates.source_store_external_id AS source_store_external_id,
+       offer_candidates.source_offer_id AS source_offer_id,
+       offer_candidates.collected_at AS collected_at,
+       offer_candidates.product_name_raw AS product_name_raw,
+       offer_candidates.price_eur AS price_eur,
+       offer_candidates.valid_from AS valid_from,
+       offer_candidates.valid_until AS valid_until,
+       offer_candidates.source_url AS source_url,
+       false AS is_completeness_rescue
+FROM winners
+JOIN offer_candidates ON offer_candidates.id = winners.id
+"""
+
+
+# The completeness-rescue marker lives in raw_payload, a `json` column:
+# every ->> extraction fully parses the text, which cost ~0.5 s across
+# ~15k winner rows on the production Pi. Only a handful of rows in the
+# whole table carry the marker (5 of ~72k when measured), and offer rows
+# are append-only snapshots whose payloads never change, so the verified
+# rescue id set is resolved once and cached in-process for 10 minutes.
+# The scan itself is gated by a raw-text prefilter: a payload without the
+# token cannot satisfy price_basis = 'completeness_rescue_review', and
+# payloads containing it get the full expression evaluated. Exact.
+_PG_RESCUE_IDS_SQL = """
+SELECT id
+FROM offer_candidates
+WHERE raw_payload::text LIKE '%completeness_rescue_review%'
+  AND (raw_payload ->> 'price_basis') = 'completeness_rescue_review'
+  AND (raw_payload -> 'review_original_payload' -> 'completeness_rescue'
+       ->> 'candidate_key') IS NOT NULL
+  AND (raw_payload -> 'review_original_payload' -> 'completeness_rescue'
+       ->> 'candidate_key') <> ''
+"""
+
+_RESCUE_IDS_TTL_SECONDS = 600.0
+_rescue_ids_cache: tuple[float, frozenset] | None = None
+
+
+def _rescue_ids(db: Session) -> frozenset:
+    global _rescue_ids_cache
+    now = perf_counter()
+    if _rescue_ids_cache is not None and now - _rescue_ids_cache[0] < _RESCUE_IDS_TTL_SECONDS:
+        return _rescue_ids_cache[1]
+    ids = frozenset(db.scalars(text(_PG_RESCUE_IDS_SQL)).all())
+    _rescue_ids_cache = (now, ids)
+    return ids
+
+
+def _pg_winner_rows(db: Session, effective_date: date):
+    """Winner metadata rows via the PostgreSQL fast path (see _PG_WINNER_SQL)."""
+    from types import SimpleNamespace
+
+    rows = db.execute(
+        text(_PG_WINNER_SQL), {"effective_date": effective_date}
+    ).all()
+    if not rows:
+        return rows
+    rescue_ids = _rescue_ids(db)
+    if not rescue_ids:
+        return rows
+    return [
+        SimpleNamespace(
+            **{
+                **row._mapping,
+                "is_completeness_rescue": row.id in rescue_ids,
+            }
+        )
+        for row in rows
+    ]
+
+
 def _winner_metadata_query(effective_date: date):
     # Keep the window-function input narrow. Product text, source URLs and the
     # JSON rescue marker are joined only after one winner per stable identity
@@ -287,7 +409,10 @@ def load_sql_ranked_state_rows(
     """
 
     winner_started = perf_counter()
-    result = db.execute(_winner_metadata_query(effective_date)).all()
+    if db.get_bind().dialect.name == "postgresql":
+        result = _pg_winner_rows(db, effective_date)
+    else:
+        result = db.execute(_winner_metadata_query(effective_date)).all()
     winners = [
         _WinnerMeta(
             id=row.id,

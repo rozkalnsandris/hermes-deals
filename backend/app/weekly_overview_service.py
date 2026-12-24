@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.models import OfferCandidateRecord, SourceSnapshot
@@ -54,7 +54,31 @@ class WeeklyOverview:
     retailers: tuple[RetailerWeek, ...]
 
 
+# PostgreSQL fast path: DISTINCT ON picks the same latest row per identity
+# as the window function below (same partition keys, same ordering
+# collected_at DESC, id ASC) without ranking the whole lookback window.
+_PG_LATEST_SQL = """
+SELECT DISTINCT ON (source_chain, source_store_external_id, source_offer_id)
+  id
+FROM offer_candidates
+WHERE source_offer_id IS NOT NULL AND collected_at >= :since
+ORDER BY source_chain, source_store_external_id, source_offer_id,
+         collected_at DESC, id ASC
+"""
+
+
 def _latest_offers(db: Session, since: datetime) -> list[OfferCandidateRecord]:
+    if db.get_bind().dialect.name == "postgresql":
+        winner_ids = db.scalars(text(_PG_LATEST_SQL), {"since": since}).all()
+        if not winner_ids:
+            return []
+        return list(
+            db.scalars(
+                select(OfferCandidateRecord).where(
+                    OfferCandidateRecord.id.in_(winner_ids)
+                )
+            ).all()
+        )
     ranked = (
         select(
             OfferCandidateRecord.id.label("offer_id"),
