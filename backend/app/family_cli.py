@@ -373,7 +373,11 @@ def apply_spec(db: Session, spec: dict, *, dry_run: bool = False) -> list[str]:
                 dimension,
             )
             if unit_price is not None:
+                # The normalization basis unit must be a physical
+                # unit (kg, l, piece); "count" is only the family
+                # dimension name and violates the table constraint.
                 display_unit = {"mass": "kg", "volume": "l", "count": "count"}[dimension]
+                basis_unit = {"mass": "kg", "volume": "l", "count": "piece"}[dimension]
                 db.add(
                     OfferPricingNormalization(
                         id=uuid.uuid4(),
@@ -382,7 +386,7 @@ def apply_spec(db: Session, spec: dict, *, dry_run: bool = False) -> list[str]:
                         pricing_mode="fixed_package",
                         advertised_price_eur=offer.price_eur,
                         basis_quantity_value=Decimal("1"),
-                        basis_quantity_unit=display_unit,
+                        basis_quantity_unit=basis_unit,
                         normalized_unit_price_eur=unit_price,
                         fixed_item_quantity_value=canonical.item_quantity_value,
                         fixed_item_quantity_unit=canonical.item_quantity_unit,
@@ -600,6 +604,9 @@ def _link_offer_refresh(
             display_unit = {"mass": "kg", "volume": "l", "count": "count"}[
                 dimension
             ]
+            basis_unit = {"mass": "kg", "volume": "l", "count": "piece"}[
+                dimension
+            ]
             db.add(
                 OfferPricingNormalization(
                     id=uuid.uuid4(),
@@ -608,7 +615,7 @@ def _link_offer_refresh(
                     pricing_mode="fixed_package",
                     advertised_price_eur=offer.price_eur,
                     basis_quantity_value=Decimal("1"),
-                    basis_quantity_unit=display_unit,
+                    basis_quantity_unit=basis_unit,
                     normalized_unit_price_eur=unit_price,
                     fixed_item_quantity_value=canonical.item_quantity_value,
                     fixed_item_quantity_unit=canonical.item_quantity_unit,

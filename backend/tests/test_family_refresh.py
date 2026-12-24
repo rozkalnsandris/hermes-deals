@@ -317,6 +317,100 @@ class DiscoverTest(unittest.TestCase):
 
 
 
+AVOCADO_SPEC = {
+    "spec_version": 1,
+    "family": {
+        "family_key": "test-avocado",
+        "display_name": "Avocado",
+        "normalized_name": "avocado",
+        "variant_key": None,
+        "comparison_dimension": "count",
+        "status": "active",
+    },
+    "members": [
+        {
+            "canonical": {
+                "display_name": "Avocado",
+                "normalized_name": "avocado",
+                "brand_display": None,
+                "brand_normalized": None,
+                "item_quantity_value": "1",
+                "item_quantity_unit": "piece",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "fruit",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "aldi_nord",
+                    "source_offer_id": "444",
+                    "source_store_external_id": None,
+                    "expect": {"price_eur": "0.77", "package_text_raw": "Stück"},
+                },
+                {
+                    "source_chain": "netto",
+                    "source_offer_id": "555:2026-12-21:2026-12-26",
+                    "source_store_external_id": "5659",
+                    "expect": {"price_eur": "1.69", "package_text_raw": "Stück"},
+                },
+            ],
+        }
+    ],
+    "audit": {"reason": "count-dimension apply test"},
+}
+
+
+class CountFamilyApplyTest(unittest.TestCase):
+    """A count-dimension family must write pricing normalizations
+    whose basis unit is the physical unit "piece" - the production
+    table rejects "count" (SQLite tests cannot see that constraint,
+    so the value itself is asserted here)."""
+
+    def test_count_family_normalization_uses_piece_basis(self) -> None:
+        engine = create_engine(
+            "sqlite+pysqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+            future=True,
+        )
+        Base.metadata.create_all(engine)
+        SessionFactory = sessionmaker(
+            bind=engine, class_=Session, expire_on_commit=False
+        )
+        db = SessionFactory()
+        try:
+            offer = FamilyRefreshTest._offer
+            offer(
+                db, "aldi_nord", None, "444", "Avocado", "Stück", "0.77",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            offer(
+                db, "netto", "5659", "555:2026-12-21:2026-12-26",
+                "Avocado", "Stück", "1.69",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            apply_spec(db, AVOCADO_SPEC)
+            from app.comparison_models import OfferPricingNormalization
+
+            rows = db.scalars(
+                select(OfferPricingNormalization)
+            ).all()
+            self.assertEqual(len(rows), 2)
+            for row in rows:
+                self.assertEqual(row.basis_quantity_unit, "piece")
+            from app.comparison_service import get_family_comparison
+
+            view = get_family_comparison(db, "test-avocado", date(2026, 12, 24))
+            self.assertIsNotNone(view)
+            self.assertTrue(view.result.comparison_available)
+        finally:
+            db.close()
+            engine.dispose()
+
+
 class PiecePricingTest(unittest.TestCase):
     def test_piece_unit_prices_per_piece(self) -> None:
         # A 6-piece pack at 1.99 EUR prices at ~0.3317 EUR per piece.
