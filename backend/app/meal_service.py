@@ -21,6 +21,15 @@ RECIPES = [
     {"id": "omelette", "name": "Omlete ar sieru un tomātiem", "emoji": "🍳", "minutes": 20,
      "ingredients": [("eggs", "Olas", 8, "gab."), ("milk", "Piens", 100, "ml"), ("cheese", "Siers", 150, "g"), ("tomato", "Tomāti", 300, "g")],
      "steps": ["Sakul olas ar pienu.", "Pannā uzsildi sagrieztus tomātus un pievieno olu maisījumu.", "Pievieno sieru un cep, līdz olas sarecējušas."]},
+    {"id": "salmon_potatoes", "name": "Laša fileja ar kartupeļiem un salātiem", "emoji": "🐟", "minutes": 25,
+     "ingredients": [("salmon", "Lasis", 500, "g"), ("potato", "Kartupeļi", 800, "g"), ("salad", "Salāti", 150, "g"), ("oil", "Eļļa", 20, "ml")],
+     "steps": ["Novāri kartupeļus sālsūdenī līdz mīksti.", "Laša fileju apcep pannā ar eļļu, vispirms ar ādu uz leju, līdz zeltaina.", "Pasniedz ar svaigiem salātiem."]},
+    {"id": "chicken_rice", "name": "Vistas un rīsu panna ar papriku", "emoji": "🍚", "minutes": 30,
+     "ingredients": [("chicken", "Vistas fileja", 500, "g"), ("rice", "Rīsi", 300, "g"), ("pepper", "Paprika", 300, "g"), ("oil", "Eļļa", 20, "ml")],
+     "steps": ["Novāri rīsus pēc norādēm uz iepakojuma.", "Apcep sagrieztu vistu eļļā līdz pilnīgai gatavībai, pievieno papriku.", "Sajauc ar rīsiem un īsu brīdi pasautē kopā."]},
+    {"id": "salmon_pasta", "name": "Pasta ar kūpinātu lasi un krējumu", "emoji": "🍝", "minutes": 20,
+     "ingredients": [("pasta", "Makaroni", 400, "g"), ("salmon", "Lasis", 200, "g"), ("cream", "Krējums", 200, "ml"), ("cheese", "Siers", 50, "g")],
+     "steps": ["Novāri makaronus pēc norādēm uz iepakojuma, nedaudz vārīšanas ūdens saglabā.", "Pannā uzsildi krējumu, pievieno strēmelēs sagrieztu kūpinātu lasi.", "Sajauc ar makaroniem, pārkaisi ar rīvētu sieru."]},
 ]
 BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 DAYS = ["Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena", "Svētdiena"]
