@@ -1,0 +1,50 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "pringles-185g",
+  "display_name": "Pringles",
+  "normalized_name": "pringles",
+  "variant_key": null,
+  "comparison_dimension": "mass",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Pringles",
+    "normalized_name": "pringles",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "185",
+    "item_quantity_unit": "g",
+    "pack_count": 1,
+    "gtin14": null,
+    "category_key": "snacks"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "edeka",
+     "source_offer_id": "be42ddb3-f077-41f7-afcc-7b6bc7084e68",
+     "source_store_external_id": "071897",
+     "expect": {
+      "price_eur": "1.59"
+     }
+    },
+    {
+     "source_chain": "lidl",
+     "source_offer_id": "lidl-01a28938-798b-7fd4-b3e3-84eee5b0a4d5-p1-0",
+     "source_store_external_id": "DE06664",
+     "expect": {
+      "price_eur": "1.39",
+      "package_text_raw": "185 g"
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}

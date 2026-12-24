@@ -798,6 +798,131 @@ def refresh_links(
     return plan
 
 
+def discover_candidates(db: Session, *, as_of) -> list[str]:
+    """Read-only scan for new comparison-family seeds.
+
+    Groups current/upcoming offers by (normalized name, package
+    signature) and reports the groups that span at least two
+    retailers and are not already fully covered by family links.
+    A human still seeds each family with an audited spec; this only
+    shortens the search. Offers without a package quantity cannot
+    form a priced canonical and are ignored.
+    """
+    from datetime import timedelta
+
+    window_start = datetime.combine(
+        as_of - timedelta(days=21), datetime.min.time(), tzinfo=timezone.utc
+    )
+    rows = db.scalars(
+        select(OfferCandidateRecord)
+        .where(
+            OfferCandidateRecord.source_offer_id.is_not(None),
+            OfferCandidateRecord.valid_until.is_not(None),
+            OfferCandidateRecord.valid_until >= as_of,
+            OfferCandidateRecord.collected_at >= window_start,
+        )
+        .order_by(
+            OfferCandidateRecord.collected_at.desc(),
+            OfferCandidateRecord.id.asc(),
+        )
+    ).all()
+    latest: dict[tuple, OfferCandidateRecord] = {}
+    for offer in rows:
+        if offer.pricing_mode not in (None, "fixed_package"):
+            continue
+        identity = (
+            offer.source_chain,
+            offer.source_store_external_id,
+            offer.source_offer_id,
+        )
+        latest.setdefault(identity, offer)
+    linked_identities = {
+        tuple(row)
+        for row in db.execute(
+            select(
+                OfferCandidateRecord.source_chain,
+                OfferCandidateRecord.source_store_external_id,
+                OfferCandidateRecord.source_offer_id,
+            )
+            .join(
+                OfferProductLink,
+                OfferProductLink.offer_candidate_id == OfferCandidateRecord.id,
+            )
+            .distinct()
+        ).all()
+    }
+    groups: dict[tuple, list[OfferCandidateRecord]] = {}
+    for offer in latest.values():
+        normalized = normalize_offer_fields(
+            offer_candidate_id=str(offer.id),
+            source_chain=offer.source_chain,
+            source_store_external_id=offer.source_store_external_id,
+            source_offer_id=offer.source_offer_id,
+            product_name_raw=offer.product_name_raw,
+            brand_raw=offer.brand_raw,
+            package_text_raw=offer.package_text_raw,
+            raw_payload=offer.raw_payload or {},
+            source_image_url=offer.source_image_url,
+        )
+        signature = normalized.package_signature()
+        if signature[0] is None:
+            continue
+        groups.setdefault((normalized.normalized_name, signature), []).append(
+            offer
+        )
+    lines: list[str] = []
+    found = 0
+    for (name, signature), offers in sorted(
+        groups.items(), key=lambda item: (item[0][0], item[0][1])
+    ):
+        retailers = {
+            (offer.source_chain, offer.source_store_external_id)
+            for offer in offers
+        }
+        if len(retailers) < 2:
+            continue
+        identities = [
+            (
+                offer.source_chain,
+                offer.source_store_external_id,
+                offer.source_offer_id,
+            )
+            for offer in offers
+        ]
+        if all(identity in linked_identities for identity in identities):
+            continue
+        found += 1
+        quantity, unit, pack = signature
+        lines.append(
+            f"GROUP {name!r} package={quantity} {unit} x{pack} "
+            f"retailers={len(retailers)}"
+        )
+        for offer in sorted(
+            offers,
+            key=lambda o: (o.source_chain, o.source_store_external_id or ""),
+        ):
+            marker = (
+                "linked"
+                if (
+                    offer.source_chain,
+                    offer.source_store_external_id,
+                    offer.source_offer_id,
+                )
+                in linked_identities
+                else "NEW"
+            )
+            lines.append(
+                f"  [{marker}] {offer.source_chain}/"
+                f"{offer.source_store_external_id or '-'} "
+                f"{offer.product_name_raw!r} pkg={offer.package_text_raw!r} "
+                f"price={offer.price_eur} "
+                f"{offer.valid_from}..{offer.valid_until} "
+                f"id={offer.source_offer_id}"
+            )
+    lines.append(f"DISCOVER SUMMARY: {found} candidate groups")
+    return lines
+
+
 def _load_spec(path: str) -> dict:
     raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     return json.loads(raw)
@@ -812,17 +937,18 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--dry-run", action="store_true")
     refresh_cmd = sub.add_parser("refresh")
     refresh_cmd.add_argument("--dry-run", action="store_true")
+    sub.add_parser("discover")
     args = parser.parse_args(argv)
     db = SessionLocal()
     try:
-        if args.command == "refresh":
+        if args.command in ("refresh", "discover"):
             from zoneinfo import ZoneInfo
 
-            lines = refresh_links(
-                db,
-                as_of=datetime.now(ZoneInfo("Europe/Berlin")).date(),
-                dry_run=args.dry_run,
-            )
+            today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+            if args.command == "refresh":
+                lines = refresh_links(db, as_of=today, dry_run=args.dry_run)
+            else:
+                lines = discover_candidates(db, as_of=today)
         else:
             spec = _load_spec(args.spec)
             if args.command == "apply":
@@ -837,7 +963,8 @@ def main(argv: list[str] | None = None) -> int:
         db.close()
     for line in lines:
         print(line)
-    print("DRY-RUN (no writes)" if args.dry_run else "DONE")
+    if args.command != "discover":
+        print("DRY-RUN (no writes)" if args.dry_run else "DONE")
     return 0
 
 

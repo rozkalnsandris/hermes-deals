@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.comparison_service import _price_per_display_unit
-from app.family_cli import apply_spec, refresh_links
+from app.family_cli import apply_spec, discover_candidates, refresh_links
 from app.models import (
     Base,
     OfferCandidateRecord,
@@ -171,6 +171,138 @@ class FamilyRefreshTest(unittest.TestCase):
             self.assertEqual(self._link_count(db), 2)
         finally:
             db.close()
+
+
+BERRIES_125_SPEC = {
+    "spec_version": 1,
+    "family": {
+        "family_key": "test-berries-125",
+        "display_name": "Heidelbeeren",
+        "normalized_name": "heidelbeeren",
+        "variant_key": None,
+        "comparison_dimension": "mass",
+        "status": "active",
+    },
+    "members": [
+        {
+            "canonical": {
+                "display_name": "Heidelbeeren ALDI",
+                "normalized_name": "heidelbeeren",
+                "brand_display": None,
+                "brand_normalized": None,
+                "item_quantity_value": "125",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "fruit",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "aldi_nord",
+                    "source_offer_id": "111",
+                    "source_store_external_id": None,
+                    "expect": {"price_eur": "1.59", "package_text_raw": "125 g Schale"},
+                }
+            ],
+        },
+        {
+            "canonical": {
+                "display_name": "Heidelbeeren Netto",
+                "normalized_name": "heidelbeeren",
+                "brand_display": None,
+                "brand_normalized": None,
+                "item_quantity_value": "125",
+                "item_quantity_unit": "g",
+                "pack_count": 1,
+                "gtin14": None,
+                "category_key": "fruit",
+            },
+            "relation_type": "direct_peer",
+            "offers": [
+                {
+                    "source_chain": "netto",
+                    "source_offer_id": "222:2026-12-21:2026-12-26",
+                    "source_store_external_id": "5659",
+                    "expect": {"price_eur": "1.69", "package_text_raw": "125 g Schale"},
+                }
+            ],
+        },
+    ],
+    "audit": {"reason": "discover test"},
+}
+
+
+class DiscoverTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite+pysqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+            future=True,
+        )
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine, class_=Session, expire_on_commit=False
+        )
+        db = self.Session()
+        try:
+            offer = FamilyRefreshTest._offer
+            offer(
+                db, "aldi_nord", None, "111", "Heidelbeeren", "125 g Schale",
+                "1.59",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            offer(
+                db, "netto", "5659", "222:2026-12-21:2026-12-26",
+                "Heidelbeeren", "125 g Schale", "1.69",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            offer(
+                db, "aldi_nord", None, "333", "Solo Produkt", "500 g", "2.49",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            offer(
+                db, "aldi_nord", None, "444", "Avocado", "Stück", "0.77",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            offer(
+                db, "netto", "5659", "555:2026-12-21:2026-12-26", "Avocado",
+                "Stück", "1.69",
+                valid_from=date(2026, 12, 21), valid_until=date(2026, 12, 26),
+                collected=datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc),
+            )
+            db.commit()
+        finally:
+            db.close()
+
+    def tearDown(self) -> None:
+        self.engine.dispose()
+
+    def test_discover_lists_cross_retailer_group_only(self) -> None:
+        db = self.Session()
+        try:
+            lines = discover_candidates(db, as_of=date(2026, 12, 24))
+            groups = [line for line in lines if line.startswith("GROUP")]
+            self.assertEqual(len(groups), 1, lines)
+            self.assertIn("heidelbeeren", groups[0])
+            self.assertIn("DISCOVER SUMMARY: 1 candidate groups", lines[-1])
+        finally:
+            db.close()
+
+    def test_discover_skips_fully_linked_groups(self) -> None:
+        db = self.Session()
+        try:
+            apply_spec(db, BERRIES_125_SPEC)
+            lines = discover_candidates(db, as_of=date(2026, 12, 24))
+            self.assertIn("DISCOVER SUMMARY: 0 candidate groups", lines[-1])
+        finally:
+            db.close()
+
 
 
 class PiecePricingTest(unittest.TestCase):

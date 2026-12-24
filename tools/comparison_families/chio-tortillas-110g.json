@@ -1,0 +1,50 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "chio-tortillas-110g",
+  "display_name": "Chio Tortillas",
+  "normalized_name": "chio tortillas",
+  "variant_key": null,
+  "comparison_dimension": "mass",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Chio Tortillas",
+    "normalized_name": "chio tortillas",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "110",
+    "item_quantity_unit": "g",
+    "pack_count": 1,
+    "gtin14": null,
+    "category_key": "snacks"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "netto",
+     "source_offer_id": "441364:2026-12-21:2026-12-24",
+     "source_store_external_id": "5659",
+     "expect": {
+      "price_eur": "1.11",
+      "package_text_raw": "110 g"
+     }
+    },
+    {
+     "source_chain": "edeka",
+     "source_offer_id": "934b39d2-e0f3-4070-8df9-2eca0769fddf",
+     "source_store_external_id": "071897",
+     "expect": {
+      "price_eur": "1.11"
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}

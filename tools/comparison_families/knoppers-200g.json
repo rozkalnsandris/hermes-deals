@@ -1,0 +1,51 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "knoppers-200g",
+  "display_name": "Knoppers",
+  "normalized_name": "knoppers",
+  "variant_key": null,
+  "comparison_dimension": "mass",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Knoppers",
+    "normalized_name": "knoppers",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "200",
+    "item_quantity_unit": "g",
+    "pack_count": 1,
+    "gtin14": null,
+    "category_key": "snacks"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "aldi_nord",
+     "source_offer_id": "93860000004",
+     "source_store_external_id": null,
+     "expect": {
+      "price_eur": "1.69",
+      "package_text_raw": "200-g-Packung"
+     }
+    },
+    {
+     "source_chain": "kaufland",
+     "source_offer_id": "ART.300255_KAV.3827271",
+     "source_store_external_id": "1503",
+     "expect": {
+      "price_eur": "1.69",
+      "package_text_raw": "8 St. = 200-g-Packg."
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}

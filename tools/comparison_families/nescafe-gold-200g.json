@@ -1,0 +1,50 @@
+{
+ "spec_version": 1,
+ "family": {
+  "family_key": "nescafe-gold-200g",
+  "display_name": "Nescafé Gold",
+  "normalized_name": "nescafé gold",
+  "variant_key": null,
+  "comparison_dimension": "mass",
+  "status": "active"
+ },
+ "members": [
+  {
+   "canonical": {
+    "display_name": "Nescafé Gold",
+    "normalized_name": "nescafé gold",
+    "brand_display": null,
+    "brand_normalized": null,
+    "item_quantity_value": "200",
+    "item_quantity_unit": "g",
+    "pack_count": 1,
+    "gtin14": null,
+    "category_key": "pantry"
+   },
+   "relation_type": "direct_peer",
+   "offers": [
+    {
+     "source_chain": "lidl",
+     "source_offer_id": "lidl-01a274ce-36e9-7849-af69-8500b7300c5f-p14-1",
+     "source_store_external_id": "DE06664",
+     "expect": {
+      "price_eur": "5.79",
+      "package_text_raw": "200 g"
+     }
+    },
+    {
+     "source_chain": "edeka",
+     "source_offer_id": "4b8d65ed-7354-4007-9181-a4adbd23fd52",
+     "source_store_external_id": "071897",
+     "expect": {
+      "price_eur": "7.49"
+     }
+    }
+   ]
+  }
+ ],
+ "audit": {
+  "decided_by": "Andris Rozkalns (vision continuation, 2026-12-24)",
+  "reason": "Seeded from family_cli discover: identical normalized name and package signature at two or more retailers in the current assortment. Range packages (e.g. 160-185 g) and alcohol/energy drinks were deliberately excluded."
+ }
+}
