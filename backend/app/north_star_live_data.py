@@ -691,7 +691,10 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             # If the product belongs to a comparison family, the
             # detail shows the whole family group under the product,
             # not only the offers of its own canonical product.
-            from app.comparison_models import ComparisonFamilyMember
+            from app.comparison_models import (
+                ComparisonFamily,
+                ComparisonFamilyMember,
+            )
             from app.comparison_service import get_family_comparison
             from app.models import OfferProductLink
 
@@ -709,8 +712,13 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                     )
                 ).first()
                 if member is not None:
-                    family_view = get_family_comparison(
-                        db, member.comparison_family_id, day
+                    family_row = db.get(
+                        ComparisonFamily, member.comparison_family_id
+                    )
+                    family_view = (
+                        get_family_comparison(db, family_row.family_key, day)
+                        if family_row is not None
+                        else None
                     )
                     if family_view is not None:
                         have = {o.offer_candidate_id for o in data.offers}

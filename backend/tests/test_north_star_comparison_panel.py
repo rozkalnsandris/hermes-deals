@@ -378,15 +378,22 @@ def test_opened_product_shows_whole_family(data):
             OfferCandidateRecord.source_offer_id == "1045200"
         )
     ).first()
+    # Assert on the detail data itself, not on the page text: the
+    # overview page also contains the comparison panel, which lists
+    # both butters regardless of the detail merge.
+    context = build_live_context(
+        db, "test-family", DAY, view="overview", product=str(aldi_row.id)
+    )
+    selected = context["selected_product"]
+    assert selected is not None
+    names = [quote["name"] for quote in selected["comparison"]]
+    assert "Landliebe Butter" in names
+
     page = client.get(
         f"/ui/home/?view=overview&date=2026-12-24&product={aldi_row.id}"
     )
     assert page.status_code == 200, page.text
     assert "Veikalu cenu salīdzinājums" in page.text
-    # The other manufacturer's offer from the same family is listed
-    # under the opened product even though it is a different
-    # canonical product.
-    assert "Landliebe Butter" in page.text
 
 
 def test_comparison_panel_hidden_without_families(data):
