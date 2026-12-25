@@ -56,6 +56,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .sidebar-note.sync-warning .status-dot { background: var(--gold); }
 .sidebar-note.sync-unknown .status-dot { background: var(--muted); }
 
+/* #1316: sync warning strip under the top bar - mobile only (the <=760px
+   layer in modern.css switches it on); warning colours match the
+   notice-conflict pair already audited for the dark shell. */
+.sync-alert { background: #2a2110; border-bottom-color: #5c4a1e; color: #efd491; }
+
+.sync-alert .status-dot { background: var(--gold); }
+
 /* Top bar + week switcher (mechanism unchanged, restyled). */
 .topbar { background: var(--bg); border-bottom: 1px solid var(--line); }
 .workspace-label { color: var(--muted); }
@@ -186,6 +193,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .check-button:checked::before { background-color: var(--green); border-color: var(--green); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b0f16' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4L19 6'/%3E%3C/svg%3E"); }
 .shopping-price-cell del { color: #8a93a3; }
 .row-savings { color: var(--green); }
+
+.mobile-deal-saving { color: var(--green); }
 .row-menu-panel { background: var(--surface-raised); border-color: var(--line); box-shadow: var(--shadow); }
 .row-menu-item:hover { background: var(--green-soft); }
 .is-checked .shopping-name strong { color: var(--muted); }
