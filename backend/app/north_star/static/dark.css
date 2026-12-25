@@ -1,0 +1,256 @@
+/* #1310: dark shell layer — the original mockup (docs/GOAL.md) as the only theme.
+   Loaded after north-star.css and modern.css. The light layers stay underneath,
+   so removing this one layer (and its <link>) restores the light UI.
+   Tokens are named by role and measured from the mockup PNG; every text pair
+   below is audited in test_north_star_contrast.py (WCAG 2.2 AA: normal text
+   >= 4.5:1, measured on the surface the text actually sits on). */
+:root {
+  color-scheme: dark;
+  --bg: #0b0f16;            /* app background */
+  --surface: #10161f;       /* panels / cards */
+  --surface-raised: #121924;/* raised surfaces: dialog, store cards, rows */
+  --surface-inset: #0d1219; /* inputs, wells, chart of the booklet canvas */
+  --ink: #eef1f2;           /* primary text: 16.0:1 on --surface */
+  --muted: #7c828e;         /* secondary text: 4.70:1 on --surface, 4.97:1 on --bg */
+  --line: #1e2836;          /* subtle borders/dividers */
+  --line-strong: #3d5069;   /* input borders (with label + inset bg as cues) */
+  --green: #34b34c;         /* accent: 6.66:1 on --surface; button bg takes dark text (7.04:1) */
+  --green-bright: #42c85a;  /* accent text on raised/tinted surfaces */
+  --green-dark: #42c85a;    /* legacy token: dark-green *text* in lower layers -> bright on dark */
+  --green-soft: #10281e;    /* green-tinted surface: badges, best store, notices */
+  --green-line: #1e4630;    /* border on green-tinted surfaces */
+  --gold: #e8b724;          /* winner / favourite accent: 9.71:1 on --surface */
+  --yellow: #e8b724;
+  --discount-bg: #3d1b20;   /* mockup discount badge surface */
+  --discount-ink: #d08078;  /* badge text brightened from the mockup's #ba605b (3.57:1) to pass AA: 5.12:1 */
+  --warning: #d9a441;       /* condition / partial / sync-warning text: 8.07:1 on --surface */
+  --danger: #e5736b;        /* expired / error text: 6.05:1 on --surface */
+  --shadow: 0 4px 20px #00000059;
+}
+html, body { background: var(--bg); }
+body { color: var(--ink); }
+
+/* Native controls/scrollbars follow the dark scheme via color-scheme above. */
+input, select { background: var(--surface-inset); border-color: var(--line-strong); color: var(--ink); }
+input::placeholder { color: #8a93a3; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible,
+:focus-visible { outline-color: var(--green); }
+.skip-link { background: var(--surface-raised); color: var(--ink); }
+
+/* Shell: sidebar is the app background itself in the mockup (no separate colour). */
+.sidebar { background: var(--bg); color: var(--ink); border-right: 1px solid var(--line); }
+.brand-icon { color: var(--green); background: var(--green-soft); border-color: var(--line); }
+.brand small { color: var(--muted); }
+.nav-caption { color: var(--muted); }
+.nav-link { color: #9ba5b4; }
+.nav-link svg { color: inherit; }
+.nav-link:hover { background: var(--surface); color: var(--ink); }
+.nav-link.active { background: #122921; color: var(--ink); box-shadow: none; }
+.nav-link.active svg { color: var(--green); }
+.count-badge { background: var(--green-soft); color: var(--green-bright); }
+.nav-link .count-badge { background: var(--green-soft); color: var(--green-bright); }
+.nav-link.active .count-badge { background: var(--green-soft); color: var(--green-bright); }
+.sidebar-note { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.sidebar-note p { color: var(--muted); }
+.sidebar-note .status-dot { background: var(--green); }
+.sidebar-note.sync-warning .status-dot { background: var(--gold); }
+.sidebar-note.sync-unknown .status-dot { background: var(--muted); }
+
+/* Top bar + week switcher (mechanism unchanged, restyled). */
+.topbar { background: var(--bg); border-bottom: 1px solid var(--line); }
+.workspace-label { color: var(--muted); }
+.week-picker { background: var(--surface); border-color: var(--line); }
+.week-picker svg { color: var(--muted); }
+.week-arrow { color: var(--muted); }
+.week-arrow:hover { background: var(--green-soft); color: var(--green-bright); }
+.location-control svg, .chevron { color: var(--muted); }
+.topbar-divider { background: var(--line); }
+.avatar { background: var(--green-soft); color: var(--green-bright); }
+.mobile-menu { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.mobile-menu:hover { background: var(--surface-raised); }
+.mobile-menu:focus-visible { outline-color: var(--green); }
+.mobile-close { color: var(--muted); }
+
+/* Day picker strip under the top bar. */
+.day-picker { background: var(--bg); border-bottom: 1px solid var(--line); }
+.selected-day > span { color: var(--muted); }
+.day-option { background: var(--surface); border-color: var(--line); color: var(--muted); }
+.day-option time { color: var(--muted); }
+.day-option:hover { background: var(--surface-raised); border-color: #2e4a38; color: var(--ink); }
+.day-option.is-selected { background: var(--green-soft); border-color: var(--green); color: var(--ink); }
+.day-option.is-selected time { color: #a7bca9; }
+.selected-date-summary { color: #c9d2dc; }
+
+/* Headings, notices, badges. */
+.eyebrow { color: var(--muted); }
+.page-footer { color: var(--muted); }
+.page-description { color: var(--muted); }
+.demo-badge { background: #241c0e; color: var(--gold); border-color: #4a3a14; }
+.notice { background: var(--green-soft); border-color: var(--green-line); color: var(--ink); }
+.notice-error { background: #2e1618; border-color: #5c2b28; color: #f0b4ac; }
+.notice-conflict { background: #2a2110; border-color: #5c4a1e; color: #efd491; }
+
+/* Panels and generic surfaces. */
+.panel { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow); }
+.panel-heading p { color: var(--muted); }
+.text-link { color: var(--green); }
+.heading-icon { color: var(--green); }
+.warm, .trophy { color: var(--gold); }
+.fine-print { color: var(--muted); }
+.subtle-label { color: var(--muted); }
+
+/* Week brief strip. */
+.week-brief { background: var(--green-soft); border-color: var(--green-line); }
+.brief-symbol { background: var(--green); color: #0b0f16; }
+.brief-intro span:not(.brief-symbol), .brief-metric > span { color: var(--muted); }
+.brief-intro strong { color: var(--ink); }
+.brief-intro small { color: var(--muted); }
+.brief-metric { border-color: var(--green-line); }
+.brief-metric strong { color: var(--ink); }
+
+/* Buttons. Primary takes dark text on the bright accent (white on #34b34c is 2.73:1). */
+.button-primary { background: var(--green); color: #0b0f16; font-weight: 650; }
+.button-primary:hover { background: var(--green-bright); }
+.button-soft { background: var(--green-soft); color: var(--green-bright); }
+.button-soft:hover { background: #173a29; }
+.button-outline, .button-secondary { background: transparent; border-color: var(--line-strong); color: var(--ink); }
+.button-outline:hover { background: var(--surface-raised); }
+.icon-button { color: var(--muted); }
+.icon-button:hover { background: var(--green-soft); color: var(--green-bright); }
+.panel-bottom-link { background: var(--surface-raised); border-color: var(--line); color: var(--muted); }
+.panel-bottom-link:hover { background: var(--green-soft); color: var(--green-bright); }
+
+/* Store score cards. */
+.store-score { background: var(--surface-raised); border-color: var(--line); }
+.store-score:hover { border-color: #2e4a38; }
+.best-store { background: var(--green-soft); border-color: var(--green-line); box-shadow: inset 0 3px var(--green); }
+.store-total { color: var(--ink); }
+.store-mark { background: #fff; border-color: var(--line); } /* logo chips stay white so brand logos keep their own contrast */
+.coverage-bar { background: #242c38; }
+.coverage-bar span { background: var(--green); }
+.store-score small { color: var(--muted); }
+.store-saving { color: var(--green); }
+.partial-label { color: var(--warning); }
+
+/* Offer cards + deals table. */
+.offer-card { background: var(--surface-raised); border-color: var(--line); }
+.offer-card:hover { border-color: #2e4a38; box-shadow: 0 8px 24px #00000059; }
+.offer-visual { background: var(--surface-inset); }
+.offer-visual .product-picture img { mix-blend-mode: normal; } /* photos keep true colours on dark */
+.offer-discount { background: var(--discount-bg); color: var(--discount-ink); }
+.offer-favorite button { background: var(--surface); border-color: var(--line); }
+.favorite.is-saved { color: var(--gold); }
+.favorite.is-saved svg { fill: var(--gold); }
+.offer-store { color: var(--muted); }
+.offer-title:hover { color: var(--green-bright); }
+.offer-package { color: var(--muted); }
+.offer-condition { background: #2a2110; color: var(--warning); }
+.offer-reason { color: var(--green-bright); }
+.offer-price { color: var(--ink); }
+.offer-bottom del { color: var(--muted); }
+.offer-add { background: var(--green-soft); border-color: var(--green-line); color: var(--green-bright); }
+.offer-add:hover { background: var(--green); color: #0b0f16; }
+.deal-table th { color: var(--muted); }
+.deal-table td { border-color: var(--line); }
+.product-link small { color: var(--muted); }
+.price-cell del { color: #8a93a3; }
+.condition { color: var(--warning) !important; }
+.discount { background: var(--discount-bg); color: var(--discount-ink); }
+.product-picture { background: var(--surface-inset); }
+
+/* Filters. */
+.search-input { background: var(--surface-inset); border-color: var(--line-strong); color: var(--muted); }
+.search-input input { background: transparent; }
+
+/* Shopping list. */
+.shopping-panel { border-top-color: var(--green); }
+.add-item-form { border-color: var(--line); }
+.add-item-form input { background: var(--surface-inset); }
+.add-item-form .button { border-color: var(--line); }
+.shopping-row { border-color: var(--line); }
+.check-button { background: var(--surface-inset); border-color: var(--line-strong); color: #0b0f16; }
+.is-checked .check-button { background: var(--green); border-color: var(--green); }
+.is-checked .shopping-name strong { color: var(--muted); }
+.shopping-name small { color: var(--muted); }
+.list-totals { background: var(--surface-raised); }
+.list-totals > span small { color: var(--muted); }
+
+/* Recipes / planner. */
+.recipe-picture { background: var(--surface-raised); }
+.recipe-meta { color: var(--muted); }
+.recipe-copy > small, .recipe-copy small { color: var(--muted); }
+.cost-tag { background: var(--green-soft); color: var(--green-bright); }
+.planner-day { background: var(--surface-raised); border-color: var(--line); }
+.planner-day header small, .day-form label { color: var(--muted); }
+.planner-dish { background: var(--surface-inset); }
+.planner-placeholder { color: var(--muted); }
+.suggestion-tag { background: var(--green-soft); color: var(--green-bright); }
+
+/* Price history chart. */
+.chart-legend, .chart-prices { color: var(--muted); }
+.chart-axis, .chart-labels { color: var(--muted); }
+.chart-grid { stroke: #242c38; }
+.chart-prices strong { color: var(--ink); }
+.history-summary { background: var(--green-soft); }
+.lowest-badge { background: var(--green); color: #0b0f16; }
+.observation-row { background: var(--surface-raised); border-color: var(--line); }
+.observation-main strong { color: var(--green-bright); }
+.observation-main span, .observation-meta { color: var(--muted); }
+.history-data summary { color: var(--green); }
+
+/* Comparisons + weekly overview rows. */
+.comparison-row { background: var(--surface-raised); border-color: var(--line); }
+.comparison-row.is-lowest { background: var(--green-soft); border-color: var(--green-line); }
+.comparison-product small, .comparison-prices small { color: var(--muted); }
+.comparison-blocked { color: var(--warning); }
+.comparison-best strong { color: var(--green-bright); }
+.comparison-brand { color: var(--green-bright); }
+.weekly-row { background: var(--surface-raised); border-color: var(--line); }
+.weekly-state { color: var(--muted); }
+.weekly-state-available { color: var(--green-bright); }
+.weekly-state-stale_data, .weekly-state-source_unavailable { color: var(--warning); }
+.weekly-day { background: var(--surface-inset); color: var(--muted); }
+.weekly-day.has-offers { background: var(--green-soft); color: var(--green-bright); }
+.two-store-summary, .two-store-plan { background: var(--green-soft); color: var(--ink); }
+.offer-status-expired { color: var(--danger); }
+.offer-alternative { color: var(--green-bright); }
+
+/* Basket / statistics / settings. */
+.basket-best { background: var(--green-soft); }
+.stat-symbol { background: var(--green-soft); color: var(--green); }
+.stat-card > small, .stat-card em { color: var(--muted); }
+.settings-form label, .explanation p { color: var(--muted); }
+.empty-state { color: var(--muted); }
+.empty-state h3 { color: var(--ink); }
+
+/* Product dialog: raised surface (Material dark: higher elevation = lighter). */
+.detail-scrim { background: #03060acc; }
+.product-dialog { background: var(--surface-raised); border-color: var(--line); box-shadow: 0 30px 100px #00000080; }
+.dialog-header { background: var(--surface-raised); border-color: var(--line); }
+.detail-price { color: var(--green); }
+
+/* Booklets: chrome goes dark; the page images themselves stay white (content). */
+.booklet-period { background: var(--green-soft); color: var(--green-bright); }
+.booklet-canvas { background: var(--surface-inset); border-color: var(--line); }
+.booklet-controls [data-booklet-prev]:not([aria-disabled="true"]),
+.booklet-controls [data-booklet-next]:not([aria-disabled="true"]) { background: var(--green-soft); border-color: var(--green); color: var(--green-bright); }
+.booklet-controls [data-booklet-prev]:not([aria-disabled="true"]):hover,
+.booklet-controls [data-booklet-next]:not([aria-disabled="true"]):hover { background: #173a29; }
+.booklet-controls [data-booklet-prev]:focus-visible,
+.booklet-controls [data-booklet-next]:focus-visible { outline-color: var(--green); }
+.booklet-zoom-toggle:checked + label { background: var(--green-soft); border-color: var(--green); color: var(--green-bright); }
+.booklet-zoom-toggle:focus-visible + label { outline-color: var(--green); }
+.booklet-unlinked h3 { color: var(--ink); }
+.booklet-reader.booklet-viewer-open, .booklet-reader.booklet-viewer-open .booklet-canvas { background: var(--bg); }
+.booklet-publisher-dialog { background: var(--surface-raised); color: var(--ink); }
+
+/* Phone shell: bottom tab bar + drawer, restyled only (variant A). */
+.mobile-bottom { background: #0b0f16f2; border-color: var(--line); box-shadow: 0 -3px 20px #00000040; }
+.mobile-bottom a, .mobile-bottom button { color: var(--muted); }
+.mobile-bottom .active { color: var(--green-bright); background: var(--green-soft); }
+.sidebar-open .menu-scrim { background: #03060a99; }
+@media (max-width:760px) {
+  .sidebar { box-shadow: 10px 0 40px #00000080; }
+  .mobile-bottom a, .mobile-bottom button { color: var(--muted); }
+  .mobile-bottom .active { color: var(--green-bright); }
+}
