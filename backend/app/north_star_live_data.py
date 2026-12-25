@@ -6,7 +6,7 @@ from uuid import UUID
 from time import monotonic
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.basket_plan import best_two_store_plan
@@ -543,6 +543,44 @@ def _normalized_for(row):
         return None
 
 
+def _pricing_day(db: Session, day: date) -> date:
+    """Day whose offers price the recipes for `day`.
+
+    Recipe pricing needs offers valid on the selected day. A day with
+    no valid offers at all (e.g. the Sunday between two campaign
+    weeks) would otherwise empty every recipe even though the most
+    recent offers are a day old. Fall back - never forward - to the
+    most recent day within 31 days that had valid offers; the UI
+    labels prices computed this way with the actual data day.
+    """
+    valid = (
+        OfferCandidateRecord.source_offer_id.is_not(None),
+        or_(
+            OfferCandidateRecord.pricing_mode.is_(None),
+            OfferCandidateRecord.pricing_mode == "fixed_package",
+        ),
+    )
+    has_offers = db.scalar(
+        select(OfferCandidateRecord.id)
+        .where(
+            OfferCandidateRecord.valid_from <= day,
+            OfferCandidateRecord.valid_until >= day,
+            *valid,
+        )
+        .limit(1)
+    )
+    if has_offers is not None:
+        return day
+    latest_until = db.scalar(
+        select(func.max(OfferCandidateRecord.valid_until)).where(
+            OfferCandidateRecord.valid_until < day,
+            OfferCandidateRecord.valid_until >= day - timedelta(days=31),
+            *valid,
+        )
+    )
+    return latest_until or day
+
+
 def _ingredient_picker_rows(db: Session, day: date, key: str, *, retailer: str = "", query: str = "", sort: str = "name") -> list:
     """Offers the household can actually bind for one ingredient.
 
@@ -665,6 +703,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "notice": "", "read_error": False,
         }
 
+    pricing_day = _pricing_day(db, day)
+
     # Same Python services as JSON/details; no HTTP call to our own API and no browser pricing rules.
     if view == "history":
         catalogue, total_count = list_price_history_series(
@@ -673,7 +713,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         data_status = None
     elif view == "deals" and ingredient_id:
         picker_rows = _ingredient_picker_rows(
-            db, day, ingredient_id, retailer=retailer, query=query, sort=sort)
+            db, pricing_day, ingredient_id, retailer=retailer, query=query, sort=sort)
         total_count = len(picker_rows)
         catalogue = picker_rows[offset:offset + 60]
         data_status = None
@@ -879,18 +919,24 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
     overview_history = history_view(detail(history_product)) if history_product else None
     start = day - timedelta(days=day.weekday())
     meals = meal_context(state, day)
+    # Recipe quotes are priced as of pricing_day (the selected day, or
+    # the most recent day with offers) so a gap day does not blank the
+    # prices of rows that were valid on the data day.
+    def recipe_quote_for(row):
+        return offer_view(row, pricing_day, eligibility=state.get("price_eligibility", {}))
+
     ingredient_quotes = {}
     for key, reference in bindings.items():
         row = latest.get(reference)
         if row:
-            ingredient_quotes[key] = (row, quote_for(row))
+            ingredient_quotes[key] = (row, recipe_quote_for(row))
     auto_bound = set()
-    for key, row_id in _auto_ingredient_choices(db, day).items():
+    for key, row_id in _auto_ingredient_choices(db, pricing_day).items():
         if key in ingredient_quotes:
             continue
         row = db.get(OfferCandidateRecord, UUID(row_id))
         if row is not None:
-            ingredient_quotes[key] = (row, quote_for(row))
+            ingredient_quotes[key] = (row, recipe_quote_for(row))
             auto_bound.add(key)
     for recipe in meals["recipes"] + [d["recipe"] for d in meals["planner"] if d["recipe"]]:
         used, purchase, covered = D(0), D(0), 0
@@ -909,7 +955,9 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         complete = covered == len(recipe["ingredients"])
         recipe.update(cost_label=money(used / recipe["servings"]) if complete else "—",
                       purchase_label=money(purchase) if complete else "—", known_cost_label=money(used) if covered else "—",
-                      price_coverage=f"{covered}/{len(recipe['ingredients'])}", price_complete=complete, conditional_price_used=conditional_used)
+                      price_coverage=f"{covered}/{len(recipe['ingredients'])}", price_complete=complete, conditional_price_used=conditional_used,
+                      pricing_note=(f"Aprēķins pēc {pricing_day:%d.%m.%Y} datiem — izvēlētajai dienai piedāvājumu nav."
+                                    if pricing_day != day else "Aprēķins izvēlētajā datumā."))
         recipe["_covered"] = covered
         recipe["_used"] = used
     # Deterministic weekly suggestions (#34): rank the catalogue by
@@ -939,7 +987,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             db, day, booklet_page, booklet_retailer, quote_for, favorite_latest
         )
     return {**meals, "ingredient_choices": list(INGREDIENTS.values()), "demo": False, "base_path": "/ui/home", "view": view, "state_version": version,
-            "selected_date": day.isoformat(), "week_label": f"{day.isocalendar().week}. nedēļa ({start:%d.%m.} – {start + timedelta(days=6):%d.%m.%Y})",
+            "selected_date": day.isoformat(), "pricing_day_label": f"{pricing_day:%d.%m.%Y}" if pricing_day != day else None, "week_label": f"{day.isocalendar().week}. nedēļa ({start:%d.%m.} – {start + timedelta(days=6):%d.%m.%Y})",
             "prev_date": (day - timedelta(days=7)).isoformat(), "next_date": (day + timedelta(days=7)).isoformat(),
             "booklet": booklet, "booklet_retailers": BOOKLET_RETAILERS, "settings": state["settings"], "personal_offers": personal_offers, "offers": offers, "favorites": favorites, "retailers": [{"id": key, "name": name} for key, name in STORES],
             "shopping": {"rows": shopping_rows, "count": len(shopping_rows), "checked_count": sum(item["checked"] for item in shopping_rows),
