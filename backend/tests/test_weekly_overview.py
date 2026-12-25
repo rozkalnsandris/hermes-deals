@@ -98,7 +98,7 @@ def _seed_states(db):
     # kaufland: no snapshot at all.
 
 
-def test_states_and_starts(data):
+def test_states_and_active_days(data):
     db, _client = data
     _seed_states(db)
     overview = weekly_overview(db, WEEK_START, now=NOW)
@@ -107,8 +107,7 @@ def test_states_and_starts(data):
     netto = by_chain["netto"]
     assert netto.state == "available"
     assert netto.total_offers == 3
-    assert netto.starts_by_day == (2, 0, 1, 0, 0, 0, 0)
-    assert netto.already_active == 0
+    assert netto.active_by_day == (2, 2, 3, 3, 1, 1, 0)
 
     lidl = by_chain["lidl"]
     assert lidl.state == "not_published_yet"
@@ -154,7 +153,9 @@ def test_api_and_panel(data):
     rows = {row["chain"]: row for row in context["weekly_overview"]}
     assert rows["netto"]["state_label"] == "Ir akcijas"
     assert rows["lidl"]["next_start_label"] == "28.12."
-    assert rows["netto"]["days"][2]["count"] == 1  # Wednesday start
+    assert rows["netto"]["days"][0]["count"] == 2  # Monday batch in force
+    assert rows["netto"]["days"][2]["count"] == 3  # + Wednesday special period
+    assert rows["netto"]["days"][5]["count"] == 1  # only the Wed batch reaches Saturday
 
     page = client.get("/ui/home/?view=overview&date=2026-12-24")
     assert page.status_code == 200, page.text

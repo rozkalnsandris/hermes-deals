@@ -463,14 +463,13 @@ def _weekly_overview_rows(db, day):
             "state": retailer.state,
             "state_label": _WEEK_STATE_LABELS[retailer.state],
             "total_offers": retailer.total_offers,
-            "already_active": retailer.already_active,
             "next_start_label": (
                 retailer.next_start.strftime("%d.%m.")
                 if retailer.next_start else None
             ),
             "days": [
                 {"label": label, "count": count}
-                for label, count in zip(_WEEK_DAY_LABELS, retailer.starts_by_day)
+                for label, count in zip(_WEEK_DAY_LABELS, retailer.active_by_day)
             ],
         })
     return rows

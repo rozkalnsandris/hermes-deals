@@ -1,9 +1,9 @@
 """Weekly special-period overview per retailer (issue #31).
 
 For one Monday-Sunday week and each family retailer, reports how many
-distinct offers overlap the week, on which days new offers start
-(including mid-week special periods), and an honest availability
-state. The state machine never collapses distinct situations into a
+distinct offers overlap the week, how many of them are in force on
+each day of the week (offers run for their whole validity window, not
+just their start day), and an honest availability state. The state machine never collapses distinct situations into a
 false "0 offers":
 
 - available:          offers overlap the selected week;
@@ -41,8 +41,7 @@ class RetailerWeek:
     source_chain: str
     state: str
     total_offers: int
-    already_active: int
-    starts_by_day: tuple[int, ...]  # 7 entries, Monday..Sunday
+    active_by_day: tuple[int, ...]  # 7 entries, Monday..Sunday
     next_start: date | None
     last_collected_at: datetime | None
 
@@ -153,13 +152,13 @@ def weekly_overview(
             and row.valid_from <= week_end
             and row.valid_until >= week_start
         ]
-        starts = [0] * 7
-        already_active = 0
+        active = [0] * 7
         for row in week_rows:
-            if row.valid_from < week_start:
-                already_active += 1
-            else:
-                starts[(row.valid_from - week_start).days] += 1
+            first = max(row.valid_from, week_start)
+            last = min(row.valid_until, week_end)
+            for offset in range((first - week_start).days,
+                                (last - week_start).days + 1):
+                active[offset] += 1
         future_starts = [
             row.valid_from
             for row in rows
@@ -185,8 +184,7 @@ def weekly_overview(
                 source_chain=chain,
                 state=state,
                 total_offers=len(week_rows),
-                already_active=already_active,
-                starts_by_day=tuple(starts),
+                active_by_day=tuple(active),
                 next_start=next_start,
                 last_collected_at=collected,
             )
