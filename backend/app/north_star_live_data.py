@@ -22,7 +22,7 @@ from app.comparison_service import get_family_comparison
 from app.comparison_models import ComparisonFamily, ComparisonFamilyMember
 from app.weekly_overview_service import weekly_overview
 from app.models import OfferCandidateRecord, OfferProductLink
-from app.product_normalizer import normalize_offer_fields
+from app.product_normalizer import normalize_offer_fields, package_display_label
 from app.netto_booklets import build_netto_booklet
 from app.aldi_booklets import build_aldi_nord_booklet
 from app.edeka_booklets import build_edeka_booklet
@@ -99,7 +99,7 @@ def offer_view(row, day, *, favorite_id=None, eligibility=None):
         reference_label = f"UVP {money(row.reference_price_eur)}"
     savings = regular - amount if regular is not None and amount is not None and regular > amount and not conditions else None
     row_id = getattr(row, "offer_candidate_id", None) or row.id
-    return {"is_current": bool((base_current or app_current) and amount is not None), "id": str(row_id), "name": row.product_name_raw, "package": row.package_text_raw or "Iepakojums nav norādīts",
+    return {"is_current": bool((base_current or app_current) and amount is not None), "id": str(row_id), "name": row.product_name_raw, "package": _package_label(row),
             "category": "food", "emoji": "📦", "image_url": safe_url(row.source_image_url), "source_url": safe_url(row.source_url),
             "retailer_id": row.source_chain, "retailer": dict(STORES).get(row.source_chain, row.source_chain),
             "store_name": row.source_store_name, "store_id": row.source_store_external_id,
@@ -595,6 +595,24 @@ def _latest_identity_stmt(day: date):
             OfferCandidateRecord.collected_at.desc(),
         )
     )
+
+
+def _package_label(row) -> str:
+    """Card package label: the source text when present, otherwise the
+    label derived from the normalized signature (EDEKA states the
+    package only inside its payload)."""
+    if row.package_text_raw:
+        return row.package_text_raw
+    precomputed = getattr(row, "package_label", None)
+    if precomputed:
+        return precomputed
+    if getattr(row, "raw_payload", None) is not None:
+        normalized = _normalized_for(row)
+        if normalized is not None:
+            derived = package_display_label(normalized)
+            if derived:
+                return derived
+    return "Iepakojums nav norādīts"
 
 
 def _normalized_for(row):

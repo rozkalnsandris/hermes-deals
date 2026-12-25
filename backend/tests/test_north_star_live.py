@@ -2242,3 +2242,34 @@ def test_recipe_page_renders_weekly_suggestion_tag(data):
     assert "Ieteikums šonedēļ" in page.text
     assert "(automātiski)" in page.text
     _AUTO_BIND_CACHE.clear()
+
+
+def test_card_package_label_derived_from_payload(data):
+    # EDEKA states the package only inside its payload; the card must
+    # show the derived label instead of "Iepakojums nav norādīts".
+    db, client, _engine = data
+    offer(db, name="Actimel Drink", chain="edeka", sku="actimel-1",
+          package_text_raw=None,
+          raw_payload={"description": "8 x 100 g"})
+    context = build_live_context(db, "test-family", date(2026, 10, 1),
+                                 view="deals")
+    packages = {o["name"]: o["package"] for o in context["offers"]}
+    assert packages["Actimel Drink"] == "8 × 100 g"
+
+
+def test_nav_labels_match_bottom_navigation(data):
+    db, client, _engine = data
+    page = client.get("/ui/home/?view=deals&date=2026-10-01")
+    assert page.status_code == 200, page.text
+    assert "<title>Hermes Deals · Akcijas</title>" in page.text
+    assert ">Piedāvājumi<" not in page.text
+    assert ">Iepirkumu saraksts<" not in page.text
+
+
+def test_product_dialog_explains_ingredient_button(data):
+    db, client, _engine = data
+    row = offer(db, name="Piens testam", sku="milk-dialog")
+    page = client.get(
+        f"/ui/home/?view=deals&date=2026-10-01&product={row.id}")
+    assert page.status_code == 200, page.text
+    assert "Vispirms izvēlies sastāvdaļu" in page.text

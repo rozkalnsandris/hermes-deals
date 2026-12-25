@@ -25,6 +25,32 @@ StateRowLoader = Callable[[Session, date], list[tuple[str, OfferCandidateRecord]
 StageRecorder = Callable[[str, float], None]
 
 
+
+def _derived_package_label(row) -> str | None:
+    """Package label from the normalized signature, for rows whose
+    source states the package only inside its payload (EDEKA)."""
+    try:
+        from app.product_normalizer import (
+            normalize_offer_fields,
+            package_display_label,
+        )
+
+        normalized = normalize_offer_fields(
+            offer_candidate_id=str(row.id),
+            source_chain=row.source_chain,
+            source_store_external_id=row.source_store_external_id,
+            source_offer_id=row.source_offer_id,
+            product_name_raw=row.product_name_raw,
+            brand_raw=row.brand_raw,
+            package_text_raw=row.package_text_raw,
+            raw_payload=row.raw_payload or {},
+            source_image_url=row.source_image_url,
+        )
+    except Exception:
+        return None
+    return package_display_label(normalized)
+
+
 def _noop_stage_recorder(_name: str, _started: float) -> None:
     return None
 
@@ -319,6 +345,20 @@ def build_current_deals(
     selected_rows = current_rows[offset : offset + limit]
     record_stage("filter-sort", filter_started)
 
+    # State rows are slim projections without raw_payload. For the
+    # page being built, rows whose source left package_text_raw empty
+    # (EDEKA states the package only inside its payload) get their
+    # label derived from the full record, fetched in one batch.
+    derived_labels: dict[UUID, str | None] = {}
+    missing_ids = [row.id for row in selected_rows if not row.package_text_raw]
+    if missing_ids:
+        for orm_row in db.scalars(
+            select(OfferCandidateRecord).where(
+                OfferCandidateRecord.id.in_(missing_ids)
+            )
+        ):
+            derived_labels[orm_row.id] = _derived_package_label(orm_row)
+
     canonical_started = perf_counter()
     identity_keys = {
         (
@@ -401,6 +441,9 @@ def build_current_deals(
             product_name_raw=row.product_name_raw,
             brand_raw=row.brand_raw,
             package_text_raw=row.package_text_raw,
+            package_label=(
+                row.package_text_raw or derived_labels.get(row.id)
+            ),
             price_eur=row.price_eur,
             regular_price_eur=row.regular_price_eur,
             unit_price_eur=row.unit_price_eur,
