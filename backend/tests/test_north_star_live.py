@@ -2270,9 +2270,33 @@ def test_nav_labels_match_bottom_navigation(data):
     db, client, _engine = data
     page = client.get("/ui/home/?view=deals&date=2026-10-01")
     assert page.status_code == 200, page.text
-    assert "<title>Hermes Deals · Akcijas</title>" in page.text
-    assert ">Piedāvājumi<" not in page.text
-    assert ">Iepirkumu saraksts<" not in page.text
+    # #1310: nav labels follow the original mockup in sidebar and bottom bar.
+    assert "<title>Hermes Deals · Piedāvājumi</title>" in page.text
+    assert ">Piedāvājumi<" in page.text
+    assert ">Iepirkumu saraksts<" in page.text
+
+
+def test_dark_shell_and_sync_footer_render(data):
+    db, client, _engine = data
+    offer(db)
+    page = client.get("/ui/home/?view=overview&date=2026-10-01")
+    assert page.status_code == 200, page.text
+    assert 'href="/ui/home/static/dark.css?v=dark-shell-v1"' in page.text
+    assert '<meta name="theme-color" content="#0b0f16">' in page.text
+    assert '<meta name="color-scheme" content="dark">' in page.text
+    assert "TAVA IKDIENA" in page.text
+    # No canonical collector snapshots in the fixture -> the footer must say
+    # the sync time is unknown, never invent a green "Sinhronizēts".
+    assert "sync-note sync-unknown" in page.text
+    assert "Pēdējo reizi: nav zināms" in page.text
+    # The booklet fast path runs no unrelated queries; the route fills the
+    # sync status in, so the booklet shell shows the same footer.
+    booklet_page = client.get("/ui/home/?view=booklets&date=2026-10-01")
+    assert booklet_page.status_code == 200, booklet_page.text
+    assert "sync-note" in booklet_page.text
+    css = client.get("/ui/home/static/dark.css")
+    assert css.status_code == 200
+    assert "--bg: #0b0f16" in css.text
 
 
 def test_product_dialog_explains_ingredient_button(data):

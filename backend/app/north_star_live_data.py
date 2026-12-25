@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.basket_plan import best_two_store_plan
 from app import current_deals_fast_route as fast_current_deals
 from app.current_deals_service import build_current_deals
-from app.current_deals_state import build_current_deals_status
+from app.current_deals_state import build_current_deals_status, build_sync_status
 from app.current_deals_sql_loader import load_sql_ranked_state_rows, materialize_only
 from app.household_service import read_household
 from app.meal_service import meal_context, quantity_label
@@ -165,7 +165,7 @@ def history_view(details):
                              "package": row.package_text_raw, "source_url": safe_url(row.source_url),
                              "valid_label": f"{row.valid_from}–{row.valid_until}", "requires_app": row.requires_app, "coupon_required": row.coupon_required})
     labels = [local_stamp(rows[0].collected_at).strftime("%d.%m.%Y"), local_stamp(rows[-1].collected_at).strftime("%d.%m.%Y")] if rows else []
-    return {"series": [{"name": rows[-1].product_name_raw, "color": "#32895d", "points": " ".join(points),
+    return {"series": [{"name": rows[-1].product_name_raw, "color": "#34b34c", "points": " ".join(points),
                          "price_label": money(rows[-1].comparison_price_eur), "observations": observations}] if rows else [],
             "labels": labels, "max_label": money(observed_maximum), "min_label": "0 €", "basis": details.history_basis,
             "truncated": details.history_truncated, "summary": summary}
@@ -817,6 +817,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "next_date": (day + timedelta(days=7)).isoformat(),
             "booklet": booklet, "booklet_retailers": BOOKLET_RETAILERS,
             "selected_product": None, "has_offers": bool(booklet["offers"]),
+            # No sync_status here: booklet navigation must not run unrelated
+            # queries (test_north_star_booklet_fast_path). The route fills it in.
             "notice": "", "read_error": False,
         }
 
@@ -1114,6 +1116,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "family_comparisons": _family_comparison_rows(db, day) if view == "overview" else [],
             "weekly_overview": _weekly_overview_rows(db, day) if view == "overview" else [],
             "data_status": data_status,
+            "sync_status": build_sync_status(db),
             "query": query, "retailer": retailer, "sort": sort, "offset": offset, "next_offset": offset + 60 if offset + 60 < total_count else None,
             "previous_offset": max(0, offset - 60) if offset else None, "total_count": total_count,
             "notice": "", "read_error": False}

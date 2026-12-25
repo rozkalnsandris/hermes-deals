@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ _RETAILER_NAMES = {
     "netto": "Netto",
     "aldi_nord": "ALDI Nord",
     "edeka": "EDEKA",
+    "kaufland": "Kaufland",
 }
 
 
@@ -98,6 +99,119 @@ def _status(
         ),
         "last_checked_at": last_checked_at,
         "last_checked_label": _local_label(last_checked_at),
+    }
+
+
+# --- Shell sync status (#1310) -------------------------------------------------
+# The sidebar footer answers one question honestly: did the latest collector
+# check for every family retailer succeed? The source of truth is the same
+# source_snapshots table as the current-deals status above, restricted to each
+# chain's canonical family scope so shadow/manual snapshots never pose as the
+# collector's health.
+_SYNC_CHAINS = (
+    ("lidl", "LIDL"),
+    ("netto", "Netto"),
+    ("aldi_nord", "ALDI Nord"),
+    ("edeka", "EDEKA"),
+    ("kaufland", "Kaufland"),
+)
+_SYNC_SCOPES = {
+    "lidl": ("physical_store_family_original", "current_week_flyer"),
+    "netto": ("family_primary_netto",),
+    "aldi_nord": ("national_offers",),
+    "edeka": ("family_primary_edeka",),
+    "kaufland": ("family_primary_kaufland",),
+}
+# Collectors run daily, except EDEKA whose family collection is weekly by
+# design; a chain is only "silent" after its own cadence is exceeded.
+_SYNC_MAX_ATTEMPT_AGE = {"edeka": timedelta(days=8)}
+_SYNC_DEFAULT_MAX_ATTEMPT_AGE = timedelta(days=2)
+
+
+def _sync_scope_snapshots(db: Session, retailer: str) -> list[SourceSnapshot]:
+    scopes = _SYNC_SCOPES[retailer]
+    conditions = [SourceSnapshot.scope.in_(scopes)]
+    if retailer == "lidl":
+        conditions.append(SourceSnapshot.scope.like("physical_store_flyer:%"))
+    query = (
+        select(SourceSnapshot)
+        .where(SourceSnapshot.source_chain == retailer, or_(*conditions))
+        .order_by(SourceSnapshot.collected_at.desc())
+        .limit(20)
+    )
+    return list(db.scalars(query).all())
+
+
+def _sync_time_label(value: datetime | None, now: datetime) -> str | None:
+    if value is None:
+        return None
+    local = _aware(value).astimezone(_TIMEZONE)
+    today = now.astimezone(_TIMEZONE).date()
+    if local.date() == today:
+        return f"šodien {local:%H:%M}"
+    if local.date() == today - timedelta(days=1):
+        return f"vakar {local:%H:%M}"
+    return local.strftime("%d.%m. %H:%M")
+
+
+def build_sync_status(db: Session, *, now: datetime | None = None) -> dict[str, Any]:
+    """Aggregate per-chain collector health for the shell sidebar footer.
+
+    A chain is a problem when its latest canonical attempt failed, or when no
+    attempt has happened within the chain's own cadence. The headline time is
+    the latest *successful* collection across chains — never a failed attempt.
+    """
+
+    moment = now or datetime.now(_TIMEZONE)
+    moment = _aware(moment)
+    chains: list[dict[str, Any]] = []
+    problems: list[str] = []
+    latest_success: datetime | None = None
+    for retailer, name in _SYNC_CHAINS:
+        snapshots = _sync_scope_snapshots(db, retailer)
+        attempt = snapshots[0] if snapshots else None
+        success = next((s for s in snapshots if s.success is True), None)
+        if success is not None and (
+            latest_success is None or _aware(success.collected_at) > _aware(latest_success)
+        ):
+            latest_success = success.collected_at
+        problem = None
+        if attempt is None:
+            problem = "nav reģistrētu pārbaužu"
+        elif attempt.success is not True:
+            problem = "pēdējā pārbaude neizdevās"
+        else:
+            max_age = _SYNC_MAX_ATTEMPT_AGE.get(retailer, _SYNC_DEFAULT_MAX_ATTEMPT_AGE)
+            if _aware(attempt.collected_at) < moment - max_age:
+                problem = "pārbaude nav notikusi pārāk ilgi"
+        if problem:
+            problems.append(f"{name}: {problem}")
+        chains.append(
+            {
+                "id": retailer,
+                "name": name,
+                "ok": problem is None,
+                "problem": problem,
+                "attempt_label": _sync_time_label(attempt.collected_at if attempt else None, moment),
+                "success_label": _sync_time_label(success.collected_at if success else None, moment),
+            }
+        )
+    if latest_success is None and all(chain["attempt_label"] is None for chain in chains):
+        state, title = "unknown", "Sinhronizācija"
+    elif problems:
+        state, title = "warning", "Sinhronizācijas brīdinājums"
+    else:
+        state, title = "ok", "Sinhronizēts"
+    return {
+        "state": state,
+        "title": title,
+        "label": (
+            f"Pēdējo reizi: {_sync_time_label(latest_success, moment)}"
+            if latest_success is not None
+            else "Pēdējo reizi: nav zināms"
+        ),
+        "detail": "; ".join(problems) if problems else None,
+        "chains": chains,
     }
 
 
