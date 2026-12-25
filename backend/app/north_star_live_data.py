@@ -215,14 +215,14 @@ def history_view(details):
     def local_stamp(value):
         aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
         return aware.astimezone(ZoneInfo("Europe/Berlin"))
-    rows = sorted((r for r in details.observations if r.comparison_price_eur is not None), key=lambda r: r.collected_at)
+    rows = sorted((r for r in details.observations if r.comparison_price_eur is not None), key=lambda r: local_stamp(r.collected_at))
     observed_maximum = max((r.comparison_price_eur for r in rows), default=D(1))
     maximum = max(observed_maximum * D("1.15"), D(1))
-    first = rows[0].collected_at if rows else None
-    span = max(1, (rows[-1].collected_at - first).total_seconds()) if rows else 1
+    first = local_stamp(rows[0].collected_at) if rows else None
+    span = max(1, (local_stamp(rows[-1].collected_at) - first).total_seconds()) if rows else 1
     observations, points = [], []
     for row in rows:
-        x = (row.collected_at - first).total_seconds() / span * 600
+        x = (local_stamp(row.collected_at) - first).total_seconds() / span * 600
         y = 160 - float(row.comparison_price_eur / maximum) * 140
         points.append(f"{x:.1f},{y:.1f}")
         observations.append({"date": local_stamp(row.collected_at).strftime("%d.%m.%Y %H:%M"), "price_label": money(row.comparison_price_eur),
@@ -233,6 +233,128 @@ def history_view(details):
                          "price_label": money(rows[-1].comparison_price_eur), "observations": observations}] if rows else [],
             "labels": labels, "max_label": money(observed_maximum), "min_label": "0 €", "basis": details.history_basis,
             "truncated": details.history_truncated, "summary": summary}
+
+
+PRICE_PANEL_COLORS = ("#34b34c", "#e8b724", "#5aa9e6")
+PRICE_PANEL_WEEKS = 5
+PRICE_PANEL_MAX_SERIES = 3
+PRICE_PANEL_MIN_OBSERVATION_DAYS = 2
+
+
+def _price_panel_delta_label(first_price, last_price, first_day):
+    delta = last_price - first_price
+    sign = "+" if delta > 0 else "\u2212" if delta < 0 else ""
+    return f"{sign}{money(abs(delta))} pret {first_day:%d.%m.}"
+
+
+def overview_price_panel(favorite_keys, latest, detail_for, day):
+    """#1315: the overview "Cenu att\u012bst\u012bba" panel \u2014 up to three
+    favourite price series from the archived observations (#1305).
+
+    One point per ISO week (the week's last observation) across the
+    five weeks ending at ``day``; gaps stay gaps (segments only join
+    neighbouring weeks, no smoothing). The delta compares the last
+    priced observation in the window with the first one and names
+    its date. A favourite with fewer than two priced observation
+    days in the window is listed as an honest note instead of being
+    drawn as a one-point "line".
+    """
+    last_monday = day - timedelta(days=day.weekday())
+    first_monday = last_monday - timedelta(weeks=PRICE_PANEL_WEEKS - 1)
+    store_names = dict(STORES)
+    evaluated, notes = [], []
+    for index, key in enumerate(favorite_keys):
+        row = latest.get(key)
+        if row is None:
+            # The original offer row is gone; the rest of the UI
+            # drops such a favourite silently as well.
+            continue
+        details = detail_for(row)
+        priced = [obs for obs in details.observations
+                  if obs.comparison_price_eur is not None]
+        name = row.product_name_raw
+        if not priced:
+            reason = ("Sal\u012bdzin\u0101mas cenas b\u0101ze nav zin\u0101ma \u2014 l\u012bniju nevar uzz\u012bm\u0113t"
+                      if details.observations else
+                      "Uz izv\u0113l\u0113to datumu nov\u0113rojumu v\u0113l nav")
+            notes.append({"index": index, "name": name, "reason": reason})
+            continue
+        # Stamps can arrive mixed naive/aware (sqlite test DBs);
+        # compare Berlin instants, as in summarize_price_history.
+        window = []
+        for obs in priced:
+            value = obs.collected_at
+            aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+            stamp = aware.astimezone(ZoneInfo("Europe/Berlin"))
+            if first_monday <= stamp.date() <= day:
+                window.append((obs, stamp))
+        if not window:
+            notes.append({"index": index, "name": name,
+                          "reason": "P\u0113d\u0113j\u0101s 5 ned\u0113\u013c\u0101s cenu nov\u0113rojumu nav"})
+            continue
+        observation_days = {stamp.date() for _, stamp in window}
+        if len(observation_days) < PRICE_PANEL_MIN_OBSERVATION_DAYS:
+            notes.append({"index": index, "name": name,
+                          "reason": "Tikai viena nov\u0113rojumu diena p\u0113d\u0113j\u0101s 5 ned\u0113\u013c\u0101s \u2014 l\u012bniju v\u0113l nevar uzz\u012bm\u0113t"})
+            continue
+        by_slot = {}
+        for obs, stamp in window:
+            slot = (stamp.date() - first_monday).days // 7
+            if slot not in by_slot or stamp > by_slot[slot][1]:
+                by_slot[slot] = (obs, stamp)
+        ordered = sorted(window, key=lambda pair: pair[1])
+        evaluated.append({"index": index, "row": row, "name": name,
+                          "store_label": store_names.get(row.source_chain, row.source_chain),
+                          "package": row.package_text_raw,
+                          "by_slot": {slot: pair[0] for slot, pair in by_slot.items()},
+                          "slots": sorted(by_slot), "window": [obs for obs, _ in window],
+                          "day_count": len(observation_days),
+                          "first": ordered[0][0], "last": ordered[-1][0]})
+    evaluated.sort(key=lambda item: (-len(item["slots"]), -item["day_count"], item["index"]))
+    drawn = evaluated[:PRICE_PANEL_MAX_SERIES]
+    for item in evaluated[PRICE_PANEL_MAX_SERIES:]:
+        notes.append({"index": item["index"], "name": item["name"],
+                      "reason": "Panel\u012b r\u0101da l\u012bdz 3 l\u012bnij\u0101m"})
+    notes = [{"name": note["name"], "reason": note["reason"]}
+             for note in sorted(notes, key=lambda note: note["index"])]
+    series = []
+    observed_maximum = None
+    if drawn:
+        observed_maximum = max(obs.comparison_price_eur
+                               for item in drawn for obs in item["window"])
+        scale = max(observed_maximum * D("1.15"), D(1))
+        for rank, item in enumerate(drawn):
+            coords = {}
+            for slot in item["slots"]:
+                price = item["by_slot"][slot].comparison_price_eur
+                coords[slot] = f"{slot * 150:.1f},{160 - float(price / scale) * 140:.1f}"
+            segments, run = [], [item["slots"][0]]
+            for previous, current in zip(item["slots"], item["slots"][1:]):
+                if current == previous + 1:
+                    run.append(current)
+                else:
+                    if len(run) > 1:
+                        segments.append(" ".join(coords[slot] for slot in run))
+                    run = [current]
+            if len(run) > 1:
+                segments.append(" ".join(coords[slot] for slot in run))
+            series.append({
+                "name": item["name"], "color": PRICE_PANEL_COLORS[rank],
+                "points": " ".join(coords[slot] for slot in item["slots"]),
+                "segments": segments,
+                "price_label": money(item["last"].comparison_price_eur),
+                "delta_label": _price_panel_delta_label(
+                    item["first"].comparison_price_eur,
+                    item["last"].comparison_price_eur,
+                    berlin_day(item["first"].collected_at)),
+                "store_label": item["store_label"], "package": item["package"],
+                "product_id": str(item["row"].id)})
+    chart_data = {"series": series,
+                  "labels": [f"{first_monday:%d.%m.%Y}", f"{day:%d.%m.%Y}"] if series else [],
+                  "max_label": money(observed_maximum) if observed_maximum is not None else "0 \u20ac",
+                  "min_label": "0 \u20ac", "basis": None, "truncated": False, "summary": None}
+    return {"series": series, "chart": chart_data, "notes": notes,
+            "has_favorites": bool(favorite_keys)}
 
 
 def _booklet_page_context(db, day, page, retailer, quote_for, favorite_latest):
@@ -1739,6 +1861,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                         "comparison_status": data.comparison_status, "history": history_view(data)}
     history_product = next((latest[key] for key in state["favorites"] if key in latest), None) if view == "overview" else None
     overview_history = history_view(detail(history_product)) if history_product else None
+    price_panel = overview_price_panel(state["favorites"], latest, detail, day) if view == "overview" else None
     start = day - timedelta(days=day.weekday())
     meals = meal_context(state, day)
     # Recipe quotes are priced as of pricing_day (the selected day, or
@@ -1850,7 +1973,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "shopping": {"rows": display_rows, "count": len(shopping_rows), "checked_count": sum(item["checked"] for item in shopping_rows),
                          "total_label": money(None if required and unknown == required else total), "unknown_count": unknown, "required": required},
             "ranked_stores": ranked, "best_store": best_single, "two_store_plan": pair, "pair_status": pair_status, "preferred_retailers": preferred, "branch_options": [branch_options[key] for key in sorted(branch_options)],
-            "binding_choices": [item for item in shopping_rows if not item["checked"] and not item.get("meal_week")], "selected_product": selected, "overview_history": overview_history, "history_product_id": str(history_product.id) if history_product else None, "has_offers": bool(total_count), "available_count": total_count,
+            "binding_choices": [item for item in shopping_rows if not item["checked"] and not item.get("meal_week")], "selected_product": selected, "overview_history": overview_history, "price_panel": price_panel, "history_product_id": str(history_product.id) if history_product else None, "has_offers": bool(total_count), "available_count": total_count,
             "family_comparisons": _family_comparison_rows(db, day) if view == "overview" else [],
             "weekly_overview": weekly_rows,
             "store_cards": store_data["cards"] if store_data else [],

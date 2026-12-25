@@ -210,6 +210,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .chart-axis, .chart-labels { color: var(--muted); }
 .chart-grid { stroke: #242c38; }
 .chart-prices strong { color: var(--ink); }
+.chart-series-list { border-top-color: var(--line); }
+.chart-series-name a { color: var(--ink); }
+.chart-series-name small, .chart-series-price small, .chart-notes { color: var(--muted); }
 .history-summary { background: var(--green-soft); }
 .lowest-badge { background: var(--green); color: #0b0f16; }
 .observation-row { background: var(--surface-raised); border-color: var(--line); }

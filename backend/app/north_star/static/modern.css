@@ -178,6 +178,15 @@ main { padding: 32px 36px 0; max-width: 1720px; }
 .chart-axis, .chart-labels { font-size: .75rem; color: #637366; }
 .chart-labels { gap: 8px; }
 .chart-prices { justify-content: flex-start; gap: 24px; }
+.chart-series-list { display: grid; gap: 8px; margin-top: 14px; border-top: 1px solid #e3e9df; padding-top: 12px; }
+.chart-series-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: .8125rem; flex-wrap: wrap; }
+.chart-series-name { display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
+.chart-series-name i { display: inline-block; width: 15px; height: 3px; border-radius: 3px; background: var(--series); flex-shrink: 0; }
+.chart-series-name a { font-weight: 550; }
+.chart-series-name small { color: #637366; }
+.chart-series-price { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+.chart-series-price small { color: #637366; font-size: .75rem; }
+.chart-notes { margin: 12px 0 0; padding-left: 16px; color: #637366; font-size: .75rem; line-height: 1.7; }
 .page-footer { font-size: .75rem; color: var(--muted); padding: 28px 0; }
 .planner-grid { grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); gap: 16px; }
 .planner-day { border-radius: 13px; background: #fafcf9; }
