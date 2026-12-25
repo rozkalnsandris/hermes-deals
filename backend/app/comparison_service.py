@@ -285,7 +285,8 @@ def load_family_comparison(
                     product_name_raw=offer.product_name_raw,
                     brand_display=product.brand_display or offer.brand_raw,
                     package_text_raw=(
-                        record.package_text_raw if record is not None else None
+                        _record_package_label(record)
+                        if record is not None else None
                     ),
                     price_eur=offer.price_eur,
                     regular_price_eur=offer.regular_price_eur,
@@ -317,6 +318,28 @@ def load_family_comparison(
         )
     )
     return FamilyComparisonView(family=family, result=result, offers=tuple(detail))
+
+
+def _record_package_label(record) -> str | None:
+    if record.package_text_raw:
+        return record.package_text_raw
+    from app.product_normalizer import (
+        normalize_offer_fields,
+        package_display_label,
+    )
+
+    normalized = normalize_offer_fields(
+        offer_candidate_id=str(record.id),
+        source_chain=record.source_chain,
+        source_store_external_id=record.source_store_external_id,
+        source_offer_id=record.source_offer_id,
+        product_name_raw=record.product_name_raw,
+        brand_raw=record.brand_raw,
+        package_text_raw=record.package_text_raw,
+        raw_payload=record.raw_payload,
+        source_image_url=record.source_image_url,
+    )
+    return package_display_label(normalized)
 
 
 def family_view_out(view: FamilyComparisonView) -> ComparisonFamilyOut:

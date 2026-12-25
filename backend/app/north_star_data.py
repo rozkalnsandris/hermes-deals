@@ -64,8 +64,8 @@ RECIPE_ROWS = [
      "ingredients": [("eggs", ".6"), ("gouda", ".15"), ("tomatoes", "1"), ("milk", ".1")], "steps": ["Sakul olas ar pienu.", "Apcep tomātus un pievieno olas.", "Pārkaisi sieru un cep līdz gatavs."]},
 ]
 NAV = [{"id": key, "label": label, "icon": icon} for key, label, icon in [
-    ("overview", "Pārskats", "grid"), ("deals", "Piedāvājumi", "tag"),
-    ("list", "Iepirkumu saraksts", "list"), ("planner", "Ēdienkarte", "calendar"),
+    ("overview", "Pārskats", "grid"), ("deals", "Akcijas", "tag"),
+    ("list", "Saraksts", "list"), ("planner", "Ēdienkarte", "calendar"),
     ("recipes", "Receptes", "chef"), ("favorites", "Mīļākie produkti", "heart"),
     ("history", "Cenu vēsture", "history"), ("statistics", "Statistika", "chart"),
     ("settings", "Iestatījumi", "settings"),

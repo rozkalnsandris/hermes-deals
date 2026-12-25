@@ -477,6 +477,30 @@ def extract_explicit_gtin(
     return None, None
 
 
+def package_display_label(normalized: "NormalizedOffer") -> str | None:
+    """Human-readable package label from the normalized signature.
+
+    Some sources (EDEKA) state the package only inside their payload;
+    the signature still knows it, so cards and detail rows can show
+    "125 g" instead of claiming the package is unknown.
+    """
+    qty = normalized.item_quantity_value
+    unit = normalized.item_quantity_unit
+    if qty is None or unit is None:
+        return None
+    if unit == "g" and qty >= 1000 and qty % 1000 == 0:
+        qty, unit = qty / 1000, "kg"
+    elif unit == "ml" and qty >= 1000 and qty % 1000 == 0:
+        qty, unit = qty / 1000, "l"
+    amount = format(qty.normalize(), "f").replace(".", ",")
+    unit_label = "gab." if unit == "piece" else unit
+    label = f"{amount} {unit_label}"
+    pack = normalized.pack_count
+    if pack is not None and pack > 1 and unit != "piece":
+        label = f"{pack} × {label}"
+    return label
+
+
 def normalize_offer_fields(
     *,
     offer_candidate_id: str,

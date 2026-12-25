@@ -374,6 +374,7 @@ class CurrentDealOut(BaseModel):
     product_name_raw: str
     brand_raw: str | None
     package_text_raw: str | None
+    package_label: str | None = None
     price_eur: Decimal
     regular_price_eur: Decimal | None
     unit_price_eur: Decimal | None
