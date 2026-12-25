@@ -98,7 +98,7 @@ def test_real_pages_never_fall_back_to_demo(data, view):
     assert "SAGLABĀTIE DATI" in response.text
     assert "DEMONSTRĀCIJAS DATI" not in response.text
     assert "2,46 € / porcija" not in response.text
-    assert 'href="/ui/home/static/north-star.css?v=comparison-accordion-v1"' in response.text
+    assert 'href="/ui/home/static/north-star.css?v=product-compact-v1"' in response.text
     assert db.scalar(select(func.count()).select_from(HouseholdState)) == 0  # GET does not create state.
 
 
