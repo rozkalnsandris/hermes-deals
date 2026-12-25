@@ -379,11 +379,28 @@ def _last_comparable_day(db, family_id, day):
 
 
 _FAMILY_PANEL_CACHE: dict = {}
+_FAMILY_VIEWS_CACHE: dict = {}
 _FAMILY_PANEL_TTL_SECONDS = 120.0
 
 
 def _clear_family_panel_cache() -> None:
     _FAMILY_PANEL_CACHE.clear()
+    _FAMILY_VIEWS_CACHE.clear()
+
+
+def _family_views(db, day):
+    """Family comparison views shared by the comparison panel and
+    the store scores (#1311), cached per day with the panel rows:
+    one family walk feeds both, so the overview never pays for it
+    twice."""
+    cached = _FAMILY_VIEWS_CACHE.get(day)
+    if cached is not None and monotonic() - cached[0] < (
+        _FAMILY_PANEL_TTL_SECONDS
+    ):
+        return cached[1]
+    views = list_family_comparisons(db, day)
+    _FAMILY_VIEWS_CACHE[day] = (monotonic(), views)
+    return views
 
 
 def _family_comparison_rows(db, day):
@@ -421,7 +438,7 @@ def _family_comparison_rows_build(db, day):
     from app.models import CanonicalProduct
 
     store_names = dict(STORES)
-    views = list_family_comparisons(db, day)
+    views = _family_views(db, day)
     category_by_family: dict[str, str] = {}
     if views:
         family_ids = [view.family.id for view in views]
@@ -566,6 +583,321 @@ def _weekly_overview_rows(db, day):
         })
     return rows
 
+
+
+# --- Store scores (#1311) -------------------------------------------------
+# Formula R (owner decision 2026-12-25 on issue #1311): the points of
+# a chain come only from comparison families — the one signal measured
+# identically for every chain. Euro savings against regular prices
+# are structurally skewed by per-source reference coverage (research
+# on #1311: Kaufland 733,82 EUR vs Lidl/EDEKA 0 EUR on the same day,
+# driven by catalogue size, not offer quality), so savings stay a
+# card fact and never enter the points.
+_SCORE_MIN_COMPARABLE_FAMILIES = 5
+_SCORE_MIN_CHAIN_FAMILIES = 3
+
+
+def family_score_data(views):
+    """Aggregate formula-R inputs from family comparison views.
+
+    Returns (comparable_total, stats) with stats mapping a chain to
+    {"presence", "wins", "relative"} over comparable families. A
+    family is comparable when its comparison is available and at
+    least two chains hold a compatible priced offer in it; the price
+    of a chain in a family is its cheapest compatible offer unit
+    price, normalized. The lowest price wins — a tie wins for every
+    tied chain — and the relative price is (highest - chain) /
+    (highest - lowest), or 1 when every present chain prices
+    identically.
+    """
+    comparable_total = 0
+    stats: dict[str, dict] = {}
+    for view in views:
+        result = view.result
+        if not result.comparison_available:
+            continue
+        per_chain: dict[str, Decimal] = {}
+        for offer in result.offers:
+            if not (
+                offer.pricing_ready
+                and offer.family_membership_accepted
+                and offer.canonical_product_id is not None
+                and offer.normalized_unit_price_eur is not None
+                and offer.normalized_display_unit is not None
+            ):
+                continue
+            price = offer.normalized_unit_price_eur
+            if (
+                offer.source_chain not in per_chain
+                or price < per_chain[offer.source_chain]
+            ):
+                per_chain[offer.source_chain] = price
+        if len(per_chain) < 2:
+            continue
+        comparable_total += 1
+        lowest = min(per_chain.values())
+        highest = max(per_chain.values())
+        spread = highest - lowest
+        for chain, price in per_chain.items():
+            entry = stats.setdefault(
+                chain, {"presence": 0, "wins": 0, "relative_sum": D(0)})
+            entry["presence"] += 1
+            if price == lowest:
+                entry["wins"] += 1
+            entry["relative_sum"] += (
+                (highest - price) / spread if spread > 0 else D(1))
+    for entry in stats.values():
+        entry["relative"] = entry["relative_sum"] / entry["presence"]
+        del entry["relative_sum"]
+    return comparable_total, stats
+
+
+def formula_r_points(wins, comparable_total, relative):
+    """60 * win share of all comparable families + 40 * mean relative
+    price, rounded half-up — the displayed integer is also the value
+    score ties are judged by."""
+    raw = D(60) * D(wins) / D(comparable_total) + D(40) * relative
+    return int(raw.quantize(D("1"), rounding=ROUND_HALF_UP))
+
+
+def _offers_count_label(count):
+    if count % 10 == 1 and count % 100 != 11:
+        return f"{count} piedāvājums"
+    return f"{count} piedāvājumi"
+
+
+def _in_offers_label(count):
+    if count % 10 == 1 and count % 100 != 11:
+        return f"{count} piedāvājumā"
+    return f"{count} piedāvājumos"
+
+
+def _comparable_groups_label(count):
+    """Genitive form for 'no N ...' / 'pēc N ...' phrases."""
+    if count % 10 == 1 and count % 100 != 11:
+        return f"{count} salīdzināmas preču grupas"
+    return f"{count} salīdzināmām preču grupām"
+
+
+def store_scores(db, day, *, weekly_rows=None):
+    """Template-ready store score cards for the overview (#1311).
+
+    Always one card per family chain in STORES order. Points exist
+    only when both data thresholds are met (at least 5 comparable
+    families overall, the chain present in at least 3 of them);
+    every other state is an honest label — no active campaign (from
+    the collected offer windows of the chain itself), too few
+    comparisons, or the weekly overview stale / missing-data
+    states — never a fabricated 0.
+    """
+    comparable_total, family_stats = family_score_data(
+        _family_views(db, day))
+    if weekly_rows is None:
+        weekly_rows = _weekly_overview_rows(db, day)
+    week_by_chain = {row["chain"]: row for row in weekly_rows}
+    offers_today = {chain: 0 for chain, _name in STORES}
+    savings_total = {chain: D(0) for chain, _name in STORES}
+    savings_count = {chain: 0 for chain, _name in STORES}
+    last_campaign_end: dict[str, date] = {}
+    next_campaign_start: dict[str, date] = {}
+    for row in _panel_latest_rows(db, day):
+        chain = row.source_chain
+        if chain not in offers_today:
+            continue
+        quote = offer_view(row, day)
+        if quote["is_current"]:
+            offers_today[chain] += 1
+            if quote["savings"] is not None:
+                savings_total[chain] += quote["savings"]
+                savings_count[chain] += 1
+        if row.valid_until is not None and row.valid_until < day:
+            if row.valid_until > last_campaign_end.get(chain, date.min):
+                last_campaign_end[chain] = row.valid_until
+        if row.valid_from is not None and row.valid_from > day:
+            if row.valid_from < next_campaign_start.get(chain, date.max):
+                next_campaign_start[chain] = row.valid_from
+    cards = []
+    scored: list[tuple[str, int]] = []
+    for chain, name in STORES:
+        stats = family_stats.get(chain)
+        presence = stats["presence"] if stats else 0
+        points = None
+        if (
+            stats is not None
+            and comparable_total >= _SCORE_MIN_COMPARABLE_FAMILIES
+            and presence >= _SCORE_MIN_CHAIN_FAMILIES
+        ):
+            points = formula_r_points(
+                stats["wins"], comparable_total, stats["relative"])
+            scored.append((chain, points))
+        status_label = None
+        if points is None:
+            if offers_today[chain] == 0:
+                if chain in next_campaign_start:
+                    status_label = (
+                        "Nav aktīvas akcijas · nākamā no "
+                        f"{next_campaign_start[chain]:%d.%m.}")
+                elif chain in last_campaign_end:
+                    status_label = (
+                        "Nav aktīvas akcijas · pēdējā beidzās "
+                        f"{last_campaign_end[chain]:%d.%m.}")
+                else:
+                    week = week_by_chain.get(chain)
+                    status_label = (
+                        _WEEK_STATE_LABELS.get(week["state"], "Nav datu")
+                        if week else "Nav datu")
+            elif comparable_total == 0:
+                status_label = (
+                    "Nepietiek salīdzinājumu · "
+                    "nav salīdzināmu preču grupu")
+            else:
+                status_label = (
+                    f"Nepietiek salīdzinājumu · {presence} no "
+                    f"{comparable_total} preču grupām")
+        cards.append({
+            "id": chain,
+            "name": name,
+            "points": points,
+            "status_label": status_label,
+            "wins_label": (
+                f"Uzvaras {stats['wins']} no {comparable_total} grupām"
+                if points is not None else None),
+            "offers_label": (
+                _offers_count_label(offers_today[chain])
+                if offers_today[chain] else None),
+            "savings_label": (
+                "Ietaupījums pret parasto cenu "
+                f"{_in_offers_label(savings_count[chain])}: "
+                f"{money(savings_total[chain])}"
+                if savings_count[chain] else None),
+            "is_winner": False,
+        })
+    winner_chain = None
+    tie_chains: list[str] = []
+    if scored:
+        top = max(points for _chain, points in scored)
+        leaders = [chain for chain, points in scored if points == top]
+        if len(leaders) == 1:
+            winner_chain = leaders[0]
+        else:
+            tie_chains = leaders
+    formula_label = (
+        "Kā rēķina? Punkti: 60 · uzvaru īpatsvars salīdzināmās "
+        "preču grupās + 40 · relatīvā cena"
+        + (f" · pēc {_comparable_groups_label(comparable_total)}"
+           if comparable_total else "")
+        + ". Ietaupījums € punktos netiek skaitīts.")
+    return {
+        "cards": cards,
+        "comparable_total": comparable_total,
+        "family_stats": family_stats,
+        "winner_chain": winner_chain,
+        "tie_chains": tie_chains,
+        "formula_label": formula_label,
+    }
+
+
+def _join_names(names):
+    if len(names) <= 2:
+        return " un ".join(names)
+    return ", ".join(names[:-1]) + " un " + names[-1]
+
+
+def _store_banner(*, required, ranked, scores):
+    """Overview store banner state machine (#1311).
+
+    With an open shopping list the banner follows the basket: the
+    cheapest full basket wins, and the euro line exists only when at
+    least two full baskets can be compared (savings against the
+    priciest full basket). With an empty list the banner follows the
+    family scores, without any euro claim. When neither basis has
+    data, the banner stays neutral instead of crowning a default
+    winner.
+    """
+    names = dict(STORES)
+    if required:
+        complete = [bucket for bucket in ranked if bucket["complete"]]
+        if complete:
+            cheapest_total = min(bucket["total"] for bucket in complete)
+            priciest_total = max(bucket["total"] for bucket in complete)
+            leaders: list[str] = []
+            for bucket in complete:
+                if (
+                    bucket["total"] == cheapest_total
+                    and bucket["id"] not in leaders
+                ):
+                    leaders.append(bucket["id"])
+            if len(leaders) > 1:
+                return {
+                    "title": "Neizšķirts: " + _join_names(
+                        [names[chain] for chain in leaders]),
+                    "subtitle": (
+                        "Pilnais grozs maksā vienādi: "
+                        f"{money(cheapest_total)}"),
+                    "winner_chain": None,
+                }
+            winner = leaders[0]
+            if len(complete) >= 2:
+                subtitle = (
+                    "Ietaupījums pret dārgāko variantu: "
+                    f"{money(priciest_total - cheapest_total)}")
+            else:
+                subtitle = "Vienīgais veikals ar pilnu grozu"
+            return {
+                "title": f"Tavam sarakstam izdevīgāk: {names[winner]}",
+                "subtitle": subtitle,
+                "winner_chain": winner,
+            }
+        if ranked:
+            best_coverage = max(
+                bucket["coverage"] for bucket in ranked)
+            leaders = []
+            for bucket in ranked:
+                if (
+                    bucket["coverage"] == best_coverage
+                    and bucket["id"] not in leaders
+                ):
+                    leaders.append(bucket["id"])
+            return {
+                "title": "Kur iepirkties?",
+                "subtitle": (
+                    "Pilna groza pagaidām nav nevienā veikalā · "
+                    "vislabākais pārklājums: "
+                    + _join_names([names[chain] for chain in leaders])
+                    + f" ({best_coverage}/{required} produkti)"),
+                "winner_chain": None,
+            }
+        return {
+            "title": "Kur iepirkties?",
+            "subtitle": (
+                "Saraksta precēm cenas pagaidām nav zināmas "
+                "nevienā veikalā."),
+            "winner_chain": None,
+        }
+    if scores["winner_chain"] is not None:
+        winner = scores["winner_chain"]
+        wins = scores["family_stats"][winner]["wins"]
+        return {
+            "title": f"Šonedēļ izdevīgākais veikals: {names[winner]}",
+            "subtitle": (
+                f"Lētākais {wins} no "
+                f"{_comparable_groups_label(scores['comparable_total'])}"),
+            "winner_chain": winner,
+        }
+    if scores["tie_chains"]:
+        return {
+            "title": "Neizšķirts: " + _join_names(
+                [names[chain] for chain in scores["tie_chains"]]),
+            "subtitle": "Vienādi punkti pēc salīdzināmo preču grupu cenām.",
+            "winner_chain": None,
+        }
+    return {
+        "title": "Šonedēļ visizdevīgāk: vēl nevar noteikt",
+        "subtitle": (
+            "Salīdzināmās preču grupas parādīsies, kad tie paši "
+            "produkti būs akcijā vismaz divos veikalos."),
+        "winner_chain": None,
+    }
 
 
 def _family_alternatives(db, state, day):
@@ -1305,9 +1637,25 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                 bucket["total"] += price
                 bucket["coverage"] += 1
     ranked = [value for key, value in buckets.items() if ":" in key]
+    complete_totals = [
+        bucket["total"] for bucket in ranked
+        if required and bucket["coverage"] == required
+    ]
+    priciest_complete = max(complete_totals) if complete_totals else None
     for bucket in ranked:
         bucket.update(required=required, complete=bool(required) and bucket["coverage"] == required,
                       total_label=money(bucket["total"]), savings_label="—", short="")
+        if (
+            bucket["complete"]
+            and priciest_complete is not None
+            and len(complete_totals) >= 2
+        ):
+            # #1311: a full basket savings are measured against the
+            # priciest full basket, never against a partial one; the
+            # priciest full basket itself keeps the neutral label.
+            difference = priciest_complete - bucket["total"]
+            if difference > 0:
+                bucket["savings_label"] = money(difference)
     ranked.sort(key=lambda s: (not s["complete"], -s["coverage"], s["total"]))
     best_single = next((s for s in ranked if s["complete"]), None)
     pair, pair_status = best_two_store_plan(basket_lines, buckets, best_single["total"] if best_single else None)
@@ -1453,6 +1801,23 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         )
     if any(badge_stats.values()):
         logger.info("shopping list badge gate %s: %s", day, badge_stats)
+    weekly_rows = (
+        _weekly_overview_rows(db, day) if view == "overview" else [])
+    store_data = (
+        store_scores(db, day, weekly_rows=weekly_rows)
+        if view == "overview" else None
+    )
+    banner = (
+        _store_banner(
+            required=required, ranked=ranked, scores=store_data)
+        if store_data is not None else None
+    )
+    if banner is not None:
+        for card in store_data["cards"]:
+            card["is_winner"] = (
+                banner["winner_chain"] is not None
+                and card["id"] == banner["winner_chain"]
+            )
     # #1314: only the overview panel reorders - unchecked first,
     # checked sink to the bottom (stable within each group). The
     # List view keeps storage order; counts are identical either way.
@@ -1468,7 +1833,11 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "ranked_stores": ranked, "best_store": best_single, "two_store_plan": pair, "pair_status": pair_status, "preferred_retailers": preferred, "branch_options": [branch_options[key] for key in sorted(branch_options)],
             "binding_choices": [item for item in shopping_rows if not item["checked"] and not item.get("meal_week")], "selected_product": selected, "overview_history": overview_history, "history_product_id": str(history_product.id) if history_product else None, "has_offers": bool(total_count), "available_count": total_count,
             "family_comparisons": _family_comparison_rows(db, day) if view == "overview" else [],
-            "weekly_overview": _weekly_overview_rows(db, day) if view == "overview" else [],
+            "weekly_overview": weekly_rows,
+            "store_cards": store_data["cards"] if store_data else [],
+            "store_banner": banner,
+            "store_formula_label": (
+                store_data["formula_label"] if store_data else None),
             "data_status": data_status,
             "sync_status": build_sync_status(db),
             "query": query, "retailer": retailer, "sort": sort, "offset": offset, "next_offset": offset + 60 if offset + 60 < total_count else None,
