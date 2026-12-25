@@ -168,7 +168,16 @@ def normalize_brand(value: str | None) -> str | None:
     return normalized or None
 
 
+_THOUSANDS_RE = re.compile(r"^\d{1,3}(?:\.\d{3})+(?:,\d+)?$")
+
+
 def _decimal(value: str) -> Decimal:
+    # German packaging prints thousands with a dot: "1.200 g" is
+    # 1200 g, not 1.2 g. A dot followed by exactly three digits (and
+    # an optional comma decimal part) is a thousands separator; any
+    # other dot or comma is a decimal separator ("1,5", "0.75").
+    if _THOUSANDS_RE.match(value):
+        return Decimal(value.replace(".", "").replace(",", "."))
     return Decimal(value.replace("_", ".").replace(",", "."))
 
 

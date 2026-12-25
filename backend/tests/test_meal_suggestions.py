@@ -311,3 +311,20 @@ def test_gap_day_prices_recipes_from_latest_data_day(db):
     salmon = next(r for r in early["recipes"] if r["id"] == "salmon_potatoes")
     assert salmon["price_coverage"] == "0/4"
     assert early["pricing_day_label"] is None
+
+
+def test_thousands_separator_package_prices_salmon_sane():
+    """ALDI 'Lachsfiletseite' 1.200-g-Packung at 15.99 EUR: 500 g of
+    salmon must cost ~6.66 EUR, not 6,662.50 (the dot is a German
+    thousands separator, so the pack holds 1200 g)."""
+    from types import SimpleNamespace
+
+    from app.meal_pricing import package_amount, requirement_price
+
+    row = SimpleNamespace(
+        pricing_mode=None, package_text_raw="1.200-g-Packung"
+    )
+    assert package_amount(row, "g", "salmon") == Decimal("1200")
+    priced = requirement_price(row, 500, "g", Decimal("15.99"), "salmon")
+    assert priced["packs"] == 1
+    assert priced["used_cost"] < Decimal("10")

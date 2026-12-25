@@ -295,3 +295,32 @@ class ProductNormalizerV11EvidenceTest(unittest.TestCase):
             "legacy_dual_threshold_review",
         )
         self.assertLess(candidate["score"], 0.82)
+
+
+class GermanThousandsPackageTest(unittest.TestCase):
+    """German packaging prints thousands with a dot: "1.200 g" is
+    1200 g. Reading the dot as a decimal separator shrank such packs
+    by 1000x and once priced 500 g of salmon at 6,662.50 EUR."""
+
+    def test_dot_thousands_grams(self):
+        evidence = parse_package_text("1.200-g-Packung")
+        self.assertEqual(evidence.item_quantity_value, Decimal("1200"))
+        self.assertEqual(evidence.item_quantity_unit, "g")
+
+    def test_dot_thousands_millilitres(self):
+        evidence = parse_package_text("1.500 ml")
+        self.assertEqual(evidence.item_quantity_value, Decimal("1500"))
+        self.assertEqual(evidence.item_quantity_unit, "ml")
+
+    def test_five_digit_thousands(self):
+        evidence = parse_package_text("12.500 g")
+        self.assertEqual(evidence.item_quantity_value, Decimal("12500"))
+
+    def test_decimal_dot_under_three_digits_unchanged(self):
+        evidence = parse_package_text("0.75 l")
+        self.assertEqual(evidence.item_quantity_value, Decimal("750"))
+        self.assertEqual(evidence.item_quantity_unit, "ml")
+
+    def test_decimal_comma_unchanged(self):
+        evidence = parse_package_text("1,5 l")
+        self.assertEqual(evidence.item_quantity_value, Decimal("1500"))
