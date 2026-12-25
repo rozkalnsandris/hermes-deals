@@ -732,7 +732,7 @@ def store_scores(db, day, *, weekly_rows=None):
             scored.append((chain, points))
         status_label = None
         if points is None:
-            if offers_today[chain] == 0:
+            if offers_today[chain] == 0 and presence == 0:
                 if chain in next_campaign_start:
                     status_label = (
                         "Nav aktīvas akcijas · nākamā no "

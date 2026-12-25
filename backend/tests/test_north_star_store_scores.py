@@ -92,7 +92,7 @@ def offer(db, *, name="Käse", price="1.29", regular=None, chain="lidl",
     return row
 
 
-def _family(db, key, entries):
+def _family(db, key, entries, *, collected=None):
     """One mass family; entries are (chain, printed unit price EUR/kg).
 
     Each entry is its own canonical member (500 g) whose offer carries
@@ -123,7 +123,7 @@ def _family(db, key, entries):
         row = offer(
             db, name=f"{key} {chain}", chain=chain, store=f"{chain}-store",
             sku=f"{key}-{chain}", price=str(D(unit_price) / 2),
-            package_text_raw="500 g",
+            package_text_raw="500 g", collected=collected,
             unit_price_eur=D(unit_price), unit_label="kg")
         db.add(OfferProductLink(
             offer_candidate_id=row.id, canonical_product_id=product.id,
@@ -306,6 +306,22 @@ def test_scores_below_family_threshold_stay_neutral(data):
     banner = context["store_banner"]
     assert banner["title"] == "Šonedēļ visizdevīgāk: vēl nevar noteikt"
     assert banner["winner_chain"] is None
+
+
+def test_family_presence_beats_campaign_fallback(data):
+    db, _client = data
+    # Offers collected the day AFTER the selected day: the family
+    # comparison (validity-based) already sees the chain, while the
+    # day panel (collection-aware) does not count its offers yet.
+    # The card must report too-few-comparisons, not a campaign or
+    # weekly-overview state.
+    _family(db, "latefam", [("lidl", "10"), ("netto", "12")],
+            collected=datetime(2026, 10, 9, 8, tzinfo=timezone.utc))
+    scores = store_scores(db, DAY)
+    cards = {card["id"]: card for card in scores["cards"]}
+    assert cards["lidl"]["points"] is None
+    assert cards["lidl"]["status_label"] == (
+        "Nepietiek salīdzinājumu · 1 no 1 preču grupām")
 
 
 def test_next_campaign_start_label(data):
