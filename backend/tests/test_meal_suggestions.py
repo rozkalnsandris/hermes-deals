@@ -89,7 +89,10 @@ def test_suggestion_prefers_full_coverage_then_cost(db):
     salad = recipes["feldsalat_salad"]
     assert salad["price_complete"] is True
     assert salad.get("suggested") is True
-    assert "4/4" in salad["suggestion_label"]
+    # #1316 (D9): the pill no longer repeats the coverage; it lives in
+    # price_coverage and in the card meta line instead.
+    assert salad["suggestion_label"] == "Ieteikums šonedēļ"
+    assert salad["price_coverage"] == "4/4"
     chicken_rice = recipes["chicken_rice"]
     # Bound chicken plus the automatically priced oil; rice and
     # pepper stay unpriced, so the recipe is never complete here.

@@ -244,15 +244,16 @@ main { padding: 32px 36px 0; max-width: 1720px; }
   .mobile-menu { width: 44px; min-width: 44px; height: 44px; min-height: 44px; background: #f2f7ef; border: 1px solid #d5e4d3; color: var(--green-dark); }.mobile-menu:hover { background: #e7f2e7; }.mobile-menu:focus-visible { outline: 3px solid #8fbd86; outline-offset: 2px; }.profile .chevron { display: none; }
   main { padding: 25px 16px 82px; }
   .page-heading { gap: 13px; margin-bottom: 22px; }.page-description { font-size: .875rem; line-height: 1.65; }
+  .page-heading h1 { font-size: 1.375rem; line-height: 1.18; }.selected-date-summary { display: none; }
   .eyebrow { font-size: .6875rem; }.demo-badge { font-size: .625rem; padding: 6px 9px; }
-  .week-brief { padding: 19px; gap: 17px; border-radius: 15px; margin-bottom: 22px; grid-template-columns: 1fr; }
+  .week-brief { display: none; }
   .brief-intro strong { font-size: 2rem; }.brief-intro small { max-width: none; }
   .brief-metric { border-left: 0; border-top: 1px solid #d3e0cc; padding: 13px 0 0; grid-template-columns: 1fr auto; align-items: center; gap: 3px 12px; }
   .brief-metric > span:last-child { grid-column: 1 / -1; }.brief-metric strong { font-size: 1.25rem; }
   .week-brief > .button { width: 100%; }.panel { padding: 18px; border-radius: 15px; }
   .dashboard-grid { gap: 18px; }.panel-heading { margin-bottom: 17px; }.panel-heading h2 { font-size: 1rem; }
-  .store-grid { grid-template-columns: repeat(5,minmax(142px,1fr)); overflow-x: auto; padding-bottom: 9px; }
-  .store-score { padding: 13px; }.store-total { font-size: 1.375rem; }.store-score-heading { font-size: .75rem; }
+  .store-grid { grid-template-columns: repeat(5,minmax(128px,1fr)); overflow-x: auto; padding-bottom: 9px; scroll-snap-type: x proximity; align-items: start; -webkit-mask-image: linear-gradient(to right,#000 calc(100% - 26px),transparent); mask-image: linear-gradient(to right,#000 calc(100% - 26px),transparent); }
+  .store-score { padding: 13px; scroll-snap-align: start; }.store-total { font-size: 1.375rem; }.store-score-heading { font-size: .75rem; white-space: normal; }
   .store-score small, .store-saving, .partial-label { font-size: .75rem; }
   .offer-grid, .offer-grid:not(.offer-grid-compact), .offer-grid-compact { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .offer-visual { height: 125px; }.offer-copy { padding: 11px; }.offer-visual .product-picture { font-size: 48px; }
@@ -271,7 +272,8 @@ main { padding: 32px 36px 0; max-width: 1720px; }
   .mobile-bottom { background: #fff; border-color: #dce5e0; padding: 5px 8px env(safe-area-inset-bottom); }
   .mobile-bottom a, .mobile-bottom button { font-size: .6875rem; color: #61766b; min-height: 60px; gap: 5px; }
   .mobile-bottom .active { color: #125a3b; background: #edf5e9; border-radius: 12px; }
-  .page-footer { font-size: .75rem; flex-direction: column; gap: 5px; }.text-link { font-size: .8125rem; }
+  .page-footer { font-size: .75rem; flex-direction: column; gap: 5px; }.text-link { font-size: .8125rem; min-height: 44px; }
+  small .text-link { min-height: 24px; }
   .recipe-full .recipe-picture { width: 65px; height: 85px; }.recipe-full .recipe-picture span { font-size: 42px; }
   .detail-scrim { padding: 10px; }.product-dialog { max-height: calc(100dvh - 20px); }.dialog-content { padding: 19px; }
   .product-detail-hero { gap: 15px; flex-wrap: wrap; }.product-detail-hero h2 { font-size: 1.5rem; }
@@ -280,16 +282,27 @@ main { padding: 32px 36px 0; max-width: 1720px; }
   .chart-labels { font-size: .6875rem; flex-wrap: wrap; }.chart-legend { font-size: .75rem; }
   .branch-preference { flex-wrap: wrap; }.branch-preference div { flex: 1; min-width: 140px; }
   .meal-ingredients li { flex-wrap: wrap; gap: 6px; }.stat-grid { grid-template-columns: 1fr; }
+  .deal-table .row-actions .icon-button { min-width: 44px; min-height: 44px; }
+  .dialog-header .icon-button, .mobile-close { min-width: 44px; min-height: 44px; }
+  .avatar { width: 44px; height: 44px; }
+  .offer-title { display: flex; align-items: center; min-height: 44px; }
+  .mobile-bottom a span, .mobile-bottom button span { white-space: nowrap; }
+  .mobile-deal-badge { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+  .settings-form input { min-height: 44px; }
+  .settings-form input[type="number"] { min-width: 110px; }
+  .sync-alert { display: flex; }
 }
 @media (max-width:380px) {
-  main { padding-inline: 12px; }.panel { padding: 14px; }.offer-grid, .offer-grid:not(.offer-grid-compact), .offer-grid-compact { grid-template-columns: 1fr; }
-  .offer-visual { height: 170px; }.week-picker { font-size: .6875rem; }.week-picker .week-arrow { width: 44px; height: 44px; }
+  main { padding-inline: 12px; }.panel { padding: 14px; }.offer-grid, .offer-grid:not(.offer-grid-compact), .offer-grid-compact { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .week-picker { font-size: .6875rem; }.week-picker .week-arrow { width: 44px; height: 44px; }
   .offer-store small { flex-basis: auto; }.offer-title h3 { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .offer-card { transition: none; } }
 
-/* Prioritize actionable offers before comparison on small screens. */
-@media (max-width:760px) { .dashboard-grid .store-panel { order: 3; }.dashboard-grid .meals-panel { order: 4; }.dashboard-grid .history-panel { order: 5; }.store-panel .panel-heading { flex-wrap: nowrap; } }
+/* #1316: mobile overview order - the winner (the mockup headline answer)
+   first, then the actionable panels; comparison, week and price history
+   last. Desktop grid placement above is unchanged. */
+@media (max-width:760px) { .dashboard-grid .store-panel { order: 1; }.dashboard-grid .offers-panel { order: 2; }.dashboard-grid .shopping-panel { order: 3; }.dashboard-grid .meals-panel { order: 4; }.dashboard-grid .comparison-panel { order: 5; }.dashboard-grid .weekly-panel { order: 6; }.dashboard-grid .history-panel { order: 7; }.store-panel .panel-heading { flex-wrap: nowrap; } }
 @media (max-width:380px) {
   .week-picker, .week-picker > span { min-width: 0; }
   .week-picker strong { white-space: normal; text-align: center; line-height: 1.4; }
@@ -297,6 +310,8 @@ main { padding: 32px 36px 0; max-width: 1720px; }
 }
 
 /* #1033: server-owned selected-day navigation. */
+.sync-alert { display: none; align-items: center; gap: 9px; width: 100%; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); background: #fff7e7; color: #825819; font: inherit; font-size: .8125rem; text-align: left; cursor: pointer; }
+.sync-alert .status-dot { margin-top: 0; }
 .day-picker { display: flex; align-items: center; gap: 12px; padding: 12px 36px; background: #fff; border-bottom: 1px solid var(--line); }
 .selected-day { display: grid; gap: 1px; min-width: 190px; }
 .selected-day > span { font-size: .6875rem; color: var(--muted); letter-spacing: .8px; text-transform: uppercase; }

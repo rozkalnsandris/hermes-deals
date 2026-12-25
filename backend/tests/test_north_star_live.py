@@ -107,7 +107,7 @@ def test_real_pages_never_fall_back_to_demo(data, view):
     assert "SAGLABĀTIE DATI" in response.text
     assert "DEMONSTRĀCIJAS DATI" not in response.text
     assert "2,46 € / porcija" not in response.text
-    assert 'href="/ui/home/static/north-star.css?v=product-compact-v1"' in response.text
+    assert 'href="/ui/home/static/north-star.css?v=mobile-layout-v2"' in response.text
     assert db.scalar(select(func.count()).select_from(HouseholdState)) == 0  # GET does not create state.
 
 
@@ -2290,7 +2290,7 @@ def test_dark_shell_and_sync_footer_render(data):
     offer(db)
     page = client.get("/ui/home/?view=overview&date=2026-10-01")
     assert page.status_code == 200, page.text
-    assert 'href="/ui/home/static/dark.css?v=dark-shell-v6"' in page.text
+    assert 'href="/ui/home/static/dark.css?v=dark-shell-v7"' in page.text
     assert '<meta name="theme-color" content="#0b0f16">' in page.text
     assert '<meta name="color-scheme" content="dark">' in page.text
     assert "TAVA IKDIENA" in page.text

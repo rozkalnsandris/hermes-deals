@@ -1917,8 +1917,9 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         recipe["_used"] = used
     # Deterministic weekly suggestions (#34): rank the catalogue by
     # trusted price coverage, then by known cost per portion. A recipe
-    # with no trusted price at all is never suggested, and the label
-    # states the coverage it rests on - no hidden assumptions.
+    # with no trusted price at all is never suggested. The pill itself
+    # says only the suggestion (#1316): the coverage it rests on stays
+    # in the card meta line, not repeated inside the pill.
     ranked_recipes = sorted(
         (r for r in meals["recipes"] if r["_covered"]),
         key=lambda r: (
@@ -1929,10 +1930,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
     )
     for recipe in ranked_recipes[:2]:
         recipe["suggested"] = True
-        recipe["suggestion_label"] = (
-            f"Ieteikums šonedēļ · cenas zināmas "
-            f"{recipe['_covered']}/{len(recipe['ingredients'])} sastāvdaļām"
-        )
+        recipe["suggestion_label"] = "Ieteikums šonedēļ"
     for recipe in meals["recipes"] + [d["recipe"] for d in meals["planner"] if d["recipe"]]:
         recipe.pop("_covered", None)
         recipe.pop("_used", None)

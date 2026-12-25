@@ -26,9 +26,9 @@ def test_mobile_primary_touch_targets_are_at_least_44px_at_412_and_320() -> None
     # The 320px override must not shrink the week controls again.
     assert ".week-picker .week-arrow { width: 44px; height: 44px; }" in narrow
 
-    # Existing narrow-layout safeguards keep the enlarged targets from forcing
-    # a two-column card layout or a fixed-width week label.
-    assert "grid-template-columns: 1fr" in narrow
+    # #1316 (D3): the narrow layout keeps the two-column offer grid - the
+    # old one-column collapse stretched Phones to ~29 screens at 360px.
+    assert ".offer-grid, .offer-grid:not(.offer-grid-compact), .offer-grid-compact { grid-template-columns: repeat(2,minmax(0,1fr)); }" in narrow
     assert ".week-picker, .week-picker > span { min-width: 0; }" in css
 
 
