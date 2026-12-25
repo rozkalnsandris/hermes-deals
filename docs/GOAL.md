@@ -44,7 +44,7 @@ The following early concept captures the intended **family-facing outcome** of H
 
 ![Historical Hermes Deals dashboard concept](assets/hermes-deals-ui-goal.webp)
 
-*Historical concept: one household dashboard combining weekly store intelligence, personal deals, meal ideas, shopping list, and price history.*
+*Historical concept: one household dashboard combining weekly store intelligence, personal deals, meal ideas, shopping list, and price history. (Image restored 2026-12-25 from the original file provided by Andris; the first committed copy was truncated at 15,004 of 37,716 bytes and could not be displayed.)*
 
 ### What this concept is trying to achieve
 
