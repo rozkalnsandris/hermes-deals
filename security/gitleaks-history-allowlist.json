@@ -341,5 +341,12 @@
     "line": 4,
     "commit": "22f5a490916132fb3c6172ad58099f6ce266b825",
     "reason": "Same deterministic family_key identifiers as the reviewed branch commit, re-committed by the squash merge of PR #1281; not credentials."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "backend/app/price_history_archive.py",
+    "line": 80,
+    "commit": "7aeae276c90207967abd880865cd852329d28411",
+    "reason": "series_key is a SHA-256 hash of public product-series fields computed at runtime; not a credential."
   }
 ]
