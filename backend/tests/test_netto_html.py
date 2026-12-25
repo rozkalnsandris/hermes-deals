@@ -17,7 +17,7 @@ from app.models import Base, OfferCandidateRecord, SourceSnapshot
 from app.netto_html_collector import HtmlPage, collect_html, fetch_pages, replay
 from app.netto_html_publications import PublicationCapture
 from app.parsers.netto import NettoParserContext
-from app.parsers.netto_listing import LISTING_URL, STORE_PATH, parse_listing
+from app.parsers.netto_listing import LISTING_URL, STORE_PATH, NoCurrentCampaignError, parse_listing
 from app.source_config import SourceConfig
 
 NOW = datetime(2026, 9, 29, 9, tzinfo=timezone.utc)
@@ -79,6 +79,15 @@ class NettoListingTest(unittest.TestCase):
         for now in [datetime(2026, 10, 5, tzinfo=timezone.utc), NOW.replace(tzinfo=None)]:
             with self.assertRaises(ValueError):
                 parse_listing(WEEK, replace(context(), collected_at=now))
+
+    def test_stale_page_reports_no_current_campaign_window(self):
+        ctx = replace(context(), collected_at=datetime(2026, 10, 5, tzinfo=timezone.utc))
+        with self.assertRaises(NoCurrentCampaignError) as caught:
+            parse_listing(WEEK, ctx)
+        # Still a ValueError, so existing fail-closed callers keep working.
+        self.assertIsInstance(caught.exception, ValueError)
+        self.assertEqual(caught.exception.valid_from.isoformat(), "2026-09-28")
+        self.assertEqual(caught.exception.valid_until.isoformat(), "2026-10-02")
 
     def test_duplicate_sku_fails_closed(self):
         def change(s):
@@ -186,6 +195,23 @@ class NettoHtmlImportTest(unittest.TestCase):
             self.collect(1000)
         self.assertEqual(self.count(),0)
         self.assertGreater(self.collect().saved,0)
+
+    def test_no_current_campaign_is_recorded_as_outcome_not_failure(self):
+        from app.netto_html_collector import NettoNoCurrentCampaign
+
+        with self.assertRaises(NettoNoCurrentCampaign) as caught:
+            collect_html(self.db, SOURCE, Path(self.tmp.name), 1,
+                         now=datetime(2026, 10, 5, tzinfo=timezone.utc))
+        self.assertEqual(caught.exception.valid_from.isoformat(), "2026-09-28")
+        self.assertEqual(caught.exception.valid_until.isoformat(), "2026-10-02")
+        self.assertEqual(self.count(), 0)
+        snapshot = self.db.scalar(select(SourceSnapshot))
+        self.assertIsNotNone(snapshot)
+        self.assertFalse(snapshot.success)
+        self.assertIsNone(snapshot.error)
+        self.assertEqual(snapshot.keyword_hits.get("outcome"), "no_current_campaign")
+        self.assertEqual(snapshot.keyword_hits.get("valid_from"), "2026-09-28")
+        self.assertEqual(snapshot.keyword_hits.get("valid_until"), "2026-10-02")
 
     def test_upcoming_cards_do_not_satisfy_current_minimum(self):
         self.pages[:]=[HtmlPage(SPECIAL_URL,SPECIAL_URL,SPECIAL)]

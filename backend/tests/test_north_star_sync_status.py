@@ -40,7 +40,7 @@ def db():
     engine.dispose()
 
 
-def snap(db, chain, when_utc, *, success=True, scope=None):
+def snap(db, chain, when_utc, *, success=True, scope=None, keyword_hits=None):
     db.add(
         SourceSnapshot(
             source_chain=chain,
@@ -49,6 +49,7 @@ def snap(db, chain, when_utc, *, success=True, scope=None):
             collected_at=when_utc,
             strategy_hint="test",
             success=success,
+            keyword_hits=keyword_hits or {},
         )
     )
     db.commit()
@@ -90,6 +91,52 @@ def test_failed_latest_attempt_warns_with_chain_name(db):
     assert netto["success_label"] == "šodien 08:15" or netto["attempt_label"] == "šodien 09:15"
     # The headline time is still the latest *success* (Lidl), never the failed attempt.
     assert status["label"] == "Pēdējo reizi: šodien 08:51"
+
+
+def test_no_current_campaign_attempt_is_a_note_not_a_warning(db):
+    seed_healthy(db)
+    # Netto checked today (09:15 Berlin == 08:15 UTC) and found the campaign
+    # gap: last campaign ended 24.12. Recorded outcome, not a failure.
+    snap(
+        db,
+        "netto",
+        datetime(2026, 12, 25, 8, 15, tzinfo=timezone.utc),
+        success=False,
+        keyword_hits={
+            "outcome": "no_current_campaign",
+            "valid_from": "2026-12-21",
+            "valid_until": "2026-12-24",
+        },
+    )
+    status = build_sync_status(db, now=NOW)
+    assert status["state"] == "ok"
+    assert status["detail"] is None
+    assert status["note"] is not None
+    assert "Netto" in status["note"]
+    assert "24.12" in status["note"]
+    netto = next(chain for chain in status["chains"] if chain["id"] == "netto")
+    assert netto["ok"] is True
+    assert netto["problem"] is None
+    assert netto["note"] is not None
+
+
+def test_upcoming_campaign_attempt_notes_the_start_date(db):
+    seed_healthy(db)
+    snap(
+        db,
+        "netto",
+        datetime(2026, 12, 25, 8, 15, tzinfo=timezone.utc),
+        success=False,
+        keyword_hits={
+            "outcome": "no_current_campaign",
+            "valid_from": "2026-12-28",
+            "valid_until": "2027-01-02",
+        },
+    )
+    status = build_sync_status(db, now=NOW)
+    assert status["state"] == "ok"
+    assert status["note"] is not None
+    assert "28.12" in status["note"]
 
 
 def test_silent_daily_chain_warns_but_weekly_edeka_does_not(db):

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -19,7 +19,8 @@ from app.models import SourceSnapshot
 from app.offer_store import save_offer_candidates
 from app.parsers.netto import NettoParserContext
 from app.parsers.netto_listing import (
-    LISTING_URL, PARSER_VERSION, STORE_PATH, parse_listing, validate_store, validate_url,
+    LISTING_URL, PARSER_VERSION, STORE_PATH, NoCurrentCampaignError, parse_listing,
+    validate_store, validate_url,
 )
 from app.source_config import SourceConfig
 from app.netto_html_publications import fetch_publications
@@ -42,6 +43,29 @@ class HtmlImportResult:
     offers: int
     cards: int
     rejected: int
+
+
+# keyword_hits marker written on the snapshot row when the source was
+# fetched and parsed fine but its campaign window does not cover today.
+# app.current_deals_state reads the same literal and presents the outcome
+# as "no active campaign" -- never as a failure, never as a successful
+# import (success stays False and no offers are written).
+NO_CURRENT_CAMPAIGN_OUTCOME = "no_current_campaign"
+
+
+class NettoNoCurrentCampaign(Exception):
+    """A no-current-campaign outcome has been recorded; nothing collected.
+
+    Raised by collect_html after the outcome snapshot is committed, so the
+    CLI can log the observed campaign window and exit 0 instead of leaving
+    a failed systemd unit for an expected calendar gap.
+    """
+
+    def __init__(self, snapshot_id: str, valid_from: date, valid_until: date) -> None:
+        super().__init__(f"Netto no current campaign {valid_from}..{valid_until}")
+        self.snapshot_id = snapshot_id
+        self.valid_from = valid_from
+        self.valid_until = valid_until
 
 
 def validate_source(source: SourceConfig) -> None:
@@ -309,6 +333,21 @@ def collect_html(db: Session, source: SourceConfig, root: Path, min_offers: int,
         saved = save_offer_candidates(db, offers, commit=False)
         db.commit()
         return HtmlImportResult(str(snapshot.id), saved, len(offers), cards, len(rejected))
+    except NoCurrentCampaignError as exc:
+        db.rollback()
+        snapshot.success = False
+        snapshot.error = None
+        snapshot.http_status = 200
+        snapshot.keyword_hits = {
+            "outcome": NO_CURRENT_CAMPAIGN_OUTCOME,
+            "valid_from": exc.valid_from.isoformat(),
+            "valid_until": exc.valid_until.isoformat(),
+        }
+        db.add(snapshot)
+        db.commit()
+        raise NettoNoCurrentCampaign(
+            str(snapshot.id), exc.valid_from, exc.valid_until
+        ) from exc
     except Exception as exc:
         db.rollback()
         snapshot.success = False
