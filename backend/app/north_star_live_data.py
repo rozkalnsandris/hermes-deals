@@ -248,6 +248,72 @@ _CATEGORY_LABELS = {
 }
 
 
+def _last_comparable_day(db, family_id, day):
+    """Most recent day <= `day` (within 31 days) on which the family
+    had priced offers in at least two stores, or None.
+
+    Used only for the single-store note: after a campaign ends, the
+    panel can say when the comparison was last available instead of
+    implying it is merely missing. Identity windows come from every
+    collected row of the family's linked offer identities.
+    """
+    from app.comparison_models import ComparisonFamilyMember
+    from app.models import OfferProductLink
+
+    canonical_ids = db.scalars(
+        select(ComparisonFamilyMember.canonical_product_id).where(
+            ComparisonFamilyMember.comparison_family_id == family_id,
+            ComparisonFamilyMember.review_status == "accepted",
+        )
+    ).all()
+    if not canonical_ids:
+        return None
+    identities = {
+        (row.source_chain, row.source_store_external_id, row.source_offer_id)
+        for row in db.scalars(
+            select(OfferCandidateRecord)
+            .join(
+                OfferProductLink,
+                OfferProductLink.offer_candidate_id == OfferCandidateRecord.id,
+            )
+            .where(OfferProductLink.canonical_product_id.in_(canonical_ids))
+        )
+    }
+    if not identities:
+        return None
+    floor = day - timedelta(days=31)
+    windows = []
+    for chain, store_id, offer_id in identities:
+        for valid_from, valid_until in db.execute(
+            select(
+                OfferCandidateRecord.valid_from, OfferCandidateRecord.valid_until
+            ).where(
+                OfferCandidateRecord.source_chain == chain,
+                OfferCandidateRecord.source_store_external_id == store_id,
+                OfferCandidateRecord.source_offer_id == offer_id,
+                OfferCandidateRecord.valid_until >= floor,
+                OfferCandidateRecord.valid_from <= day,
+                or_(
+                    OfferCandidateRecord.pricing_mode.is_(None),
+                    OfferCandidateRecord.pricing_mode == "fixed_package",
+                ),
+            )
+        ).all():
+            if valid_from and valid_until:
+                windows.append((chain, valid_from, valid_until))
+    for candidate in sorted(
+        {min(until, day) for _, _, until in windows}, reverse=True
+    ):
+        chains = {
+            chain
+            for chain, valid_from, valid_until in windows
+            if valid_from <= candidate <= valid_until
+        }
+        if len(chains) >= 2:
+            return candidate
+    return None
+
+
 def _family_comparison_rows(db, day):
     """Template-ready comparison families, grouped by category.
 
@@ -329,6 +395,11 @@ def _family_comparison_rows(db, day):
         for row in offer_rows:
             row.pop("_unit_price", None)
         comparable = bool(out.comparison_available)
+        last_comparable_label = None
+        if not comparable:
+            last_day = _last_comparable_day(db, view.family.id, day)
+            if last_day is not None:
+                last_comparable_label = f"{last_day:%d.%m.%Y}" 
         category_key = category_by_family.get(str(view.family.id), "other")
         label, order = _CATEGORY_LABELS.get(category_key, ("Citi produkti", 9))
         group = groups.setdefault(
@@ -345,6 +416,7 @@ def _family_comparison_rows(db, day):
             "display_name": out.display_name,
             "display_unit": out.display_unit,
             "comparable": comparable,
+            "last_comparable_label": last_comparable_label,
             "lowest_label": (
                 money(out.lowest_normalized_unit_price_eur) + "/" + out.display_unit
                 if comparable and out.lowest_normalized_unit_price_eur is not None
