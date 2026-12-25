@@ -679,6 +679,15 @@ def _comparable_groups_label(count):
     return f"{count} salīdzināmām preču grupām"
 
 
+def _ideas_label(count):
+    """'N idejas no šīs nedēļas piedāvājumiem' with Latvian inflection."""
+    if count == 0:
+        return "0 ideju no šīs nedēļas piedāvājumiem"
+    if count == 1:
+        return "1 ideja no šīs nedēļas piedāvājumiem"
+    return f"{count} idejas no šīs nedēļas piedāvājumiem"
+
+
 def store_scores(db, day, *, weekly_rows=None):
     """Template-ready store score cards for the overview (#1311).
 
@@ -1754,7 +1763,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
     for recipe in meals["recipes"] + [d["recipe"] for d in meals["planner"] if d["recipe"]]:
         used, purchase, covered = D(0), D(0), 0
         conditional_used = False
-        for ingredient in recipe["ingredients"]:
+        photo_url = photo_name = None
+        for position, ingredient in enumerate(recipe["ingredients"]):
             selection = ingredient_quotes.get(ingredient["id"])
             price = requirement_price(selection[0], ingredient["amount"], ingredient["unit"], selection[1]["pack_price"], ingredient["id"]) if selection else None
             ingredient.update(product_name=selection[1]["name"] if selection else None,
@@ -1765,8 +1775,17 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                 conditional_used = conditional_used or selection[1]["conditional_price_used"]
                 used += price["used_cost"]
                 purchase += price["purchase_cost"]
+                # Panel photo (#1313): the first, name-giving
+                # ingredient's chosen offer photo, only when that
+                # ingredient is actually priced - the picture is the
+                # product whose price is in the math, captioned as
+                # such, never a stock photo of a cooked dish.
+                if position == 0 and selection[1]["image_url"]:
+                    photo_url = selection[1]["image_url"]
+                    photo_name = selection[1]["name"]
         complete = covered == len(recipe["ingredients"])
-        recipe.update(cost_label=money(used / recipe["servings"]) if complete else "—",
+        recipe.update(photo_url=photo_url, photo_name=photo_name,
+                      cost_label=money(used / recipe["servings"]) if complete else "—",
                       purchase_label=money(purchase) if complete else "—", known_cost_label=money(used) if covered else "—",
                       price_coverage=f"{covered}/{len(recipe['ingredients'])}", price_complete=complete, conditional_price_used=conditional_used,
                       pricing_note=(f"Aprēķins pēc {pricing_day:%d.%m.%Y} datiem — izvēlētajai dienai piedāvājumu nav."
@@ -1838,6 +1857,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "store_banner": banner,
             "store_formula_label": (
                 store_data["formula_label"] if store_data else None),
+            "panel_recipes": ranked_recipes[:4],
+            "panel_recipes_label": _ideas_label(len(ranked_recipes)),
             "data_status": data_status,
             "sync_status": build_sync_status(db),
             "query": query, "retailer": retailer, "sort": sort, "offset": offset, "next_offset": offset + 60 if offset + 60 < total_count else None,

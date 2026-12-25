@@ -1,10 +1,12 @@
 {% from 'components.html' import icon, fields with context %}
 {% macro meal_card(r, full=false) %}
 <article class="recipe-row {% if full %}recipe-full{% endif %}">
-  <div class="recipe-picture" aria-hidden="true"><span>{{ r.emoji }}</span></div>
+  <div class="recipe-picture{% if not full and r.photo_url|default(false) %} has-photo{% endif %}" aria-hidden="true">{% if not full and r.photo_url|default(false) %}<img src="{{ r.photo_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<span>{{ r.emoji }}</span>{% endif %}</div>
   <div class="recipe-copy"><h3>{{ r.name }}</h3>
     <div class="recipe-meta"><span>{{ icon('clock',13) }} {{ r.minutes }} min</span><span>{{ icon('users',13) }} {{ r.servings }} porcijas</span></div>
-    <p><span class="cost-tag">{{ r.cost_label }} / porcija</span><small> · cenas {{ r.price_coverage }} sastāvdaļām</small></p>
+    {% if not full and r.photo_url|default(false) %}<small class="recipe-photo-note">Galvenā sastāvdaļa: {{ r.photo_name }}</small>{% endif %}
+    {% if full or r.price_complete %}<p><span class="cost-tag">{{ r.cost_label }} / porcija</span><small> · cenas {{ r.price_coverage }} sastāvdaļām</small></p>{% else %}<p><small>cenas zināmas {{ r.price_coverage }} sastāvdaļām</small></p>{% endif %}
+    {% if not full and r.conditional_price_used|default(false) %}<p><small>Iekļautas ģimenes apstiprinātas lietotnes/kupona cenas.</small></p>{% endif %}
     {% if r.suggested|default(false) %}<p><span class="suggestion-tag">{{ r.suggestion_label }}</span></p>{% endif %}
     {% if full %}
     <p class="fine-print">Izlietoto sastāvdaļu vērtība: {{ r.known_cost_label }}{% if not r.price_complete %} (nepilns aprēķins){% endif %}. Pilnu iepakojumu pirkums: {{ r.purchase_label }}. {{ r.pricing_note|default('Aprēķins izvēlētajā datumā.', true) }}{% if r.conditional_price_used|default(false) %} Iekļautas ģimenes apstiprinātas lietotnes/kupona cenas.{% endif %}</p>
@@ -16,7 +18,7 @@
       <label>Porcijas<input name="servings" type="number" value="{{ r.servings }}" min="1" max="12" required></label>
       <button class="button button-primary">{{ icon('calendar',16) }} Ieplānot</button>
     </form>
-    {% else %}<a class="text-link" href="{{ base_path }}/?view=recipes&date={{ selected_date }}#recipe-{{ r.id }}">Recepte un porcijas {{ icon('arrow',15) }}</a>{% endif %}
+    {% else %}<a class="text-link" href="{{ base_path }}/?view=recipes&date={{ selected_date }}#recipe-{{ r.id }}">Skatīt recepti {{ icon('arrow',15) }}</a>{% endif %}
   </div>
 </article>
 {% endmacro %}
