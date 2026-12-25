@@ -176,6 +176,67 @@ def summarize_price_history(details: OfferPriceIntelligence):
             "truncated": details.history_truncated}
 
 
+def prior_window_minimum(
+    db: Session, row: OfferCandidateRecord, *, as_of: date, days: int = 30,
+) -> tuple[Decimal | None, int]:
+    """Lowest observed price and distinct observation days of the
+    row's series on Berlin days in ``[as_of - days, as_of)``.
+
+    This is the § 11 PAngV reference window: what the price did in the
+    30 days *before* the day ``as_of`` (normally the current row's own
+    collection day). Live offer rows and the permanent archive (#1305)
+    are merged with archive semantics — one value per Berlin day, the
+    day's latest observation wins — exactly like the history read path.
+    Returns ``(None, 0)`` when the series has no prior observations.
+    """
+    from app.models import PriceHistoryObservation
+    from app.price_history_archive import berlin_day
+
+    first_day = as_of - timedelta(days=days)
+    # history_cutoff(d) is the Berlin start of d+1 in UTC, so the
+    # Berlin start of a day X is history_cutoff(X - 1).
+    start = history_cutoff(first_day - timedelta(days=1))
+    end = history_cutoff(as_of - timedelta(days=1))
+
+    def stamp(value: datetime) -> datetime:
+        return value if value.tzinfo is not None else value.replace(
+            tzinfo=timezone.utc)
+
+    by_day: dict[date, tuple[datetime, Decimal]] = {}
+    live = db.scalars(
+        select(OfferCandidateRecord).where(
+            _series_predicate(row),
+            OfferCandidateRecord.collected_at >= start,
+            OfferCandidateRecord.collected_at < end,
+        )
+    ).all()
+    for item in live:
+        price = observed_price(item)
+        if price is None:
+            continue
+        day = berlin_day(item.collected_at)
+        current = by_day.get(day)
+        if current is None or stamp(item.collected_at) > current[0]:
+            by_day[day] = (stamp(item.collected_at), price)
+    archived = db.scalars(
+        select(PriceHistoryObservation).where(
+            PriceHistoryObservation.series_key == series_key_for(row),
+            PriceHistoryObservation.observation_day >= first_day,
+            PriceHistoryObservation.observation_day < as_of,
+        )
+    ).all()
+    for item in archived:
+        if item.comparison_price_eur is None:
+            continue
+        current = by_day.get(item.observation_day)
+        if current is None or stamp(item.collected_at) > current[0]:
+            by_day[item.observation_day] = (
+                stamp(item.collected_at), item.comparison_price_eur)
+    if not by_day:
+        return None, 0
+    return min(price for _, price in by_day.values()), len(by_day)
+
+
 def series_key_for(row) -> str:
     """Stable identity of a price series: the _series_predicate
     fields plus the pricing-mode class, hashed. Used by the
