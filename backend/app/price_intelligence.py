@@ -176,6 +176,23 @@ def summarize_price_history(details: OfferPriceIntelligence):
             "truncated": details.history_truncated}
 
 
+def series_key_for(row) -> str:
+    """Stable identity of a price series: the _series_predicate
+    fields plus the pricing-mode class, hashed. Used by the
+    permanent price-history archive."""
+    import hashlib
+    import json
+
+    parts = {field: getattr(row, field) for field in _SERIES_FIELDS}
+    parts["mode_class"] = (
+        "fixed_package" if row.pricing_mode in _FIXED
+        else row.pricing_mode
+    )
+    blob = json.dumps(
+        parts, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
 def _series_predicate(row: OfferCandidateRecord):
     """Conservative continuation: exact identity, package, basis and conditions."""
     fixed = row.pricing_mode in _FIXED
@@ -234,6 +251,46 @@ def build_offer_price_intelligence(
         offer_candidate_id=item.id,
         comparison_price_eur=observed_price(item),
     ) for item in rows]
+
+    # Merge archived days whose original rows were pruned: the
+    # price history must keep every observed day (owner requirement).
+    from app.models import PriceHistoryObservation
+
+    archived_rows = list(db.scalars(
+        select(PriceHistoryObservation)
+        .where(
+            PriceHistoryObservation.series_key == series_key_for(row),
+            PriceHistoryObservation.observation_day <= as_of,
+        )
+        .order_by(PriceHistoryObservation.collected_at.desc())
+        .limit(500)
+    ).all())
+    if archived_rows:
+        from app.price_history_archive import berlin_day
+
+        live_days = {berlin_day(item.collected_at) for item in rows}
+        merged = [
+            PriceObservation(
+                **{name: getattr(item, name)
+                   for name in PriceObservation.model_fields
+                   if name not in {"offer_candidate_id",
+                                   "comparison_price_eur"}},
+                offer_candidate_id=item.source_offer_candidate_id,
+                comparison_price_eur=item.comparison_price_eur,
+            )
+            for item in archived_rows
+            if berlin_day(item.collected_at) not in live_days
+        ]
+        if merged:
+            def _sort_stamp(item):
+                value = item.collected_at
+                return (value if value.tzinfo is not None
+                        else value.replace(tzinfo=timezone.utc))
+
+            observations = sorted(
+                [*observations, *merged],
+                key=_sort_stamp, reverse=True)
+            has_series = len(observations) > 1
 
     product_ids = _products_for_series(db, row)
     canonical_id = next(iter(product_ids)) if len(product_ids) == 1 else None

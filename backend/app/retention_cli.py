@@ -98,6 +98,12 @@ def _latest_identity_ids(db) -> set[uuid.UUID]:
 
 def prune_old_offers(db, *, days: int = 90, dry_run: bool = False,
                      now: datetime | None = None) -> dict:
+    if not dry_run:
+        # Nothing is deleted before its price observation is safely
+        # in the permanent archive.
+        from app.price_history_archive import archive_price_history
+
+        archive_price_history(db)
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=days)
     protected = (
@@ -142,9 +148,18 @@ def main(argv: list[str] | None = None) -> int:
     prune = sub.add_parser("prune")
     prune.add_argument("--days", type=int, default=90)
     prune.add_argument("--dry-run", action="store_true")
+    sub.add_parser("archive")
     args = parser.parse_args(argv)
     db = SessionLocal()
     try:
+        if args.command == "archive":
+            from app.price_history_archive import archive_price_history
+
+            written = archive_price_history(db)
+            print(
+                "ARCHIVE SUMMARY: "
+                f"{written} series-day observations written")
+            return 0
         result = prune_old_offers(db, days=args.days, dry_run=args.dry_run)
     finally:
         db.close()

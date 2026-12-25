@@ -470,3 +470,71 @@ class PdfAcquisition(Base):
     evidence_ref: Mapped[str] = mapped_column(String(255), primary_key=True)
     acquired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PriceHistoryObservation(Base):
+    """One archived price observation per (series, Berlin day).
+
+    Written by app.price_history_archive before offer rows are
+    pruned, so a product's price history survives the 90-day
+    retention of offer_candidates. Never pruned.
+    """
+
+    __tablename__ = "price_history_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "series_key", "observation_day",
+            name="uq_price_history_series_day",
+        ),
+        Index("ix_price_history_series", "series_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4)
+    series_key: Mapped[str] = mapped_column(String(64))
+    observation_day: Mapped[date] = mapped_column(Date)
+    source_offer_candidate_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    collected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True))
+    source_chain: Mapped[str] = mapped_column(String(32))
+    source_store_external_id: Mapped[str | None] = mapped_column(
+        String(128), nullable=True)
+    source_store_name: Mapped[str | None] = mapped_column(
+        String(255), nullable=True)
+    source_offer_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True)
+    product_name_raw: Mapped[str] = mapped_column(Text)
+    brand_raw: Mapped[str | None] = mapped_column(
+        String(255), nullable=True)
+    package_text_raw: Mapped[str | None] = mapped_column(
+        String(255), nullable=True)
+    unit_label: Mapped[str | None] = mapped_column(
+        String(32), nullable=True)
+    pricing_mode: Mapped[str | None] = mapped_column(
+        String(32), nullable=True)
+    price_eur: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    regular_price_eur: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2), nullable=True)
+    discount_percent: Mapped[int | None] = mapped_column(
+        Integer, nullable=True)
+    unit_price_eur: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 4), nullable=True)
+    app_price_eur: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2), nullable=True)
+    comparison_price_eur: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 4), nullable=True)
+    requires_app: Mapped[bool] = mapped_column(Boolean, default=False)
+    coupon_required: Mapped[bool] = mapped_column(
+        Boolean, default=False)
+    valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    valid_until: Mapped[date | None] = mapped_column(
+        Date, nullable=True)
+    app_valid_from: Mapped[date | None] = mapped_column(
+        Date, nullable=True)
+    app_valid_until: Mapped[date | None] = mapped_column(
+        Date, nullable=True)
+    source_url: Mapped[str] = mapped_column(Text)
+    source_image_url: Mapped[str | None] = mapped_column(
+        Text, nullable=True)
+    parser_version: Mapped[str] = mapped_column(String(32))
