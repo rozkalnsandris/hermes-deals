@@ -72,29 +72,31 @@ def _bind(db, household, ingredient, offer):
 
 def test_suggestion_prefers_full_coverage_then_cost(db):
     # Omelette: bind all four ingredients -> full trusted coverage.
-    _bind(db, "test-family", "eggs",
-          _offer(db, "netto", "e1", "Olas", "10 Stück", "1.89"))
-    _bind(db, "test-family", "milk",
-          _offer(db, "netto", "m1", "Piens", "1 l", "1.09"))
-    _bind(db, "test-family", "cheese",
-          _offer(db, "netto", "c1", "Siers", "200 g", "1.79"))
+    _bind(db, "test-family", "salad",
+          _offer(db, "netto", "s1", "Salāti", "150 g", "0.95"))
     _bind(db, "test-family", "tomato",
           _offer(db, "netto", "t1", "Tomāti", "500 g", "1.49"))
-    # Tortillas: only chicken bound -> partial coverage, never first.
+    _bind(db, "test-family", "cheese",
+          _offer(db, "netto", "c1", "Siers", "200 g", "1.79"))
+    _bind(db, "test-family", "oil",
+          _offer(db, "netto", "o1", "Eļļa", "750 ml", "1.69"))
+    # Chicken-rice pan: only chicken bound -> partial coverage.
     _bind(db, "test-family", "chicken",
           _offer(db, "netto", "k1", "Vistas fileja", "500 g", "3.49"))
 
     context = build_live_context(db, "test-family", DAY, view="recipes")
     recipes = {r["id"]: r for r in context["recipes"]}
-    omelette = recipes["omelette"]
-    assert omelette["price_complete"] is True
-    assert omelette.get("suggested") is True
-    assert "4/4" in omelette["suggestion_label"]
-    tortillas = recipes["tortillas"]
-    assert tortillas["price_coverage"] == "1/4"
-    assert not tortillas.get("suggested")
-    # Recipes with no trusted price are never suggested.
-    assert not recipes["potatoes"].get("suggested")
+    salad = recipes["feldsalat_salad"]
+    assert salad["price_complete"] is True
+    assert salad.get("suggested") is True
+    assert "4/4" in salad["suggestion_label"]
+    chicken_rice = recipes["chicken_rice"]
+    # Bound chicken plus the automatically priced oil; rice and
+    # pepper stay unpriced, so the recipe is never complete here.
+    assert chicken_rice["price_coverage"] == "2/4"
+    assert chicken_rice["price_complete"] is False
+    # A 1/4 recipe (only the oil prices) is never suggested.
+    assert not recipes["potato_egg_pan"].get("suggested")
     suggested = [r for r in context["recipes"] if r.get("suggested")]
     assert len(suggested) <= 2
 
@@ -133,9 +135,9 @@ def test_expired_binding_gives_no_suggestion(db):
     db.commit()
     _bind(db, "test-family", "eggs", old)
     context = build_live_context(db, "test-family", DAY, view="recipes")
-    omelette = next(r for r in context["recipes"] if r["id"] == "omelette")
-    assert omelette["price_coverage"] == "0/4"
-    assert not omelette.get("suggested")
+    pan = next(r for r in context["recipes"] if r["id"] == "potato_egg_pan")
+    assert pan["price_coverage"] == "0/4"
+    assert not pan.get("suggested")
 
 
 def test_auto_concept_matcher_is_conservative():
@@ -199,16 +201,16 @@ def test_unbound_ingredients_are_auto_priced(db):
     _offer(db, "aldi_nord", "a4", "Müller Milchreis", "500 g", "0.79")
     context = build_live_context(db, "test-family", DAY, view="recipes")
     recipes = {r["id"]: r for r in context["recipes"]}
-    tortillas = recipes["tortillas"]
-    chicken = next(i for i in tortillas["ingredients"] if i["id"] == "chicken")
+    chicken_rice = recipes["chicken_rice"]
+    chicken = next(i for i in chicken_rice["ingredients"] if i["id"] == "chicken")
     assert chicken["product_name"] == "Hähnchenbrustfilet"
     assert chicken["auto_bound"] is True
     assert chicken["price_label"] != "—"
-    # Milchreis must not price the omelette's milk or the rice:
-    omelette = recipes["omelette"]
-    milk = next(i for i in omelette["ingredients"] if i["id"] == "milk")
-    assert milk["product_name"] == "Frische Milch"
-    assert milk["auto_bound"] is True
+    # No surviving recipe uses milk, so Frische Milch prices nothing;
+    # Milchreis must not price the rice either.
+    for recipe in recipes.values():
+        for ingredient in recipe["ingredients"]:
+            assert ingredient["product_name"] != "Frische Milch"
     chicken_rice = recipes["chicken_rice"]
     rice = next(i for i in chicken_rice["ingredients"] if i["id"] == "rice")
     assert rice["product_name"] is None
@@ -224,7 +226,7 @@ def test_household_binding_beats_auto_choice(db):
     context = build_live_context(db, "test-family", DAY, view="recipes")
     recipes = {r["id"]: r for r in context["recipes"]}
     chicken = next(
-        i for i in recipes["tortillas"]["ingredients"] if i["id"] == "chicken"
+        i for i in recipes["chicken_rice"]["ingredients"] if i["id"] == "chicken"
     )
     assert chicken["auto_bound"] is False
     # 500 g needed from a 600 g pack at 4.19 -> used cost 3.49 (not the

@@ -9,18 +9,6 @@ from decimal import Decimal
 from uuid import uuid4
 
 RECIPES = [
-    {"id": "tortillas", "name": "Vistas tortiljas", "emoji": "🌮", "minutes": 30,
-     "ingredients": [("chicken", "Vistas fileja", 500, "g"), ("tortilla", "Tortiljas", 8, "gab."), ("pepper", "Paprika", 250, "g"), ("salad", "Salāti", 150, "g")],
-     "steps": ["Sagriez vistu un apcep līdz pilnīgai gatavībai.", "Nomazgā un sagriez dārzeņus.", "Uzsildi tortiljas, piepildi ar vistu un dārzeņiem."]},
-    {"id": "pasta", "name": "Pasta ar vistu un papriku", "emoji": "🍝", "minutes": 25,
-     "ingredients": [("chicken", "Vistas fileja", 400, "g"), ("pasta", "Makaroni", 400, "g"), ("pepper", "Paprika", 300, "g"), ("tomato", "Tomāti", 300, "g")],
-     "steps": ["Novāri makaronus pēc norādēm uz iepakojuma.", "Apcep sagrieztu vistu līdz pilnīgai gatavībai, pievieno dārzeņus.", "Sajauc ar makaroniem un pievieno garšvielas pēc izvēles."]},
-    {"id": "potatoes", "name": "Kartupeļu un pupiņu panna", "emoji": "🥔", "minutes": 35,
-     "ingredients": [("potato", "Kartupeļi", 800, "g"), ("beans", "Vārītas pupiņas", 400, "g"), ("pepper", "Paprika", 300, "g"), ("oil", "Eļļa", 20, "ml")],
-     "steps": ["Sagriez kartupeļus un novāri līdz mīksti.", "Eļļā apcep papriku un kartupeļus.", "Pievieno notecinātas vārītas pupiņas un uzsildi."]},
-    {"id": "omelette", "name": "Omlete ar sieru un tomātiem", "emoji": "🍳", "minutes": 20,
-     "ingredients": [("eggs", "Olas", 8, "gab."), ("milk", "Piens", 100, "ml"), ("cheese", "Siers", 150, "g"), ("tomato", "Tomāti", 300, "g")],
-     "steps": ["Sakul olas ar pienu.", "Pannā uzsildi sagrieztus tomātus un pievieno olu maisījumu.", "Pievieno sieru un cep, līdz olas sarecējušas."]},
     {"id": "salmon_potatoes", "name": "Laša fileja ar kartupeļiem un salātiem", "emoji": "🐟", "minutes": 25,
      "ingredients": [("salmon", "Lasis", 500, "g"), ("potato", "Kartupeļi", 800, "g"), ("salad", "Salāti", 150, "g"), ("oil", "Eļļa", 20, "ml")],
      "steps": ["Novāri kartupeļus sālsūdenī līdz mīksti.", "Laša fileju apcep pannā ar eļļu, vispirms ar ādu uz leju, līdz zeltaina.", "Pasniedz ar svaigiem salātiem."]},

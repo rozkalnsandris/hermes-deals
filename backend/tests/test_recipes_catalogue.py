@@ -21,13 +21,17 @@ COLLECTED = datetime(2026, 12, 24, 8, 0, tzinfo=timezone.utc)
 
 
 def test_catalogue_has_three_new_recipes_and_concepts():
-    assert len(RECIPES) == 10
+    assert len(RECIPES) == 6
     for recipe_id in ("salmon_potatoes", "chicken_rice", "salmon_pasta"):
         assert recipe_id in BY_ID
     # Second batch (2026-12-24): three more recipes, all built from
     # concepts that already existed - no new concepts needed.
     for recipe_id in ("feldsalat_salad", "potato_egg_pan", "chicken_pepper_pan"):
         assert recipe_id in BY_ID
+    # The four original recipes were removed on the owner's word
+    # (2026-12-25); the catalogue is exactly the two approved batches.
+    for recipe_id in ("tortillas", "pasta", "potatoes", "omelette"):
+        assert recipe_id not in BY_ID
     # New shopping concepts register automatically from the recipes.
     for concept in ("salmon", "rice", "cream"):
         assert concept in INGREDIENTS

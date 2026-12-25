@@ -674,14 +674,14 @@ def test_public_https_origin_survives_tls_termination(data, monkeypatch):
 
 def test_meal_plan_persists_portions_and_aggregates_without_duplicate_purchases(data):
     db, first, engine = data
-    assert post(first, "meal_plan", day="0", recipe_id="tortillas", servings="4").status_code == 200
-    assert post(first, "meal_plan", day="2", recipe_id="pasta", servings="2").status_code == 200
+    assert post(first, "meal_plan", day="0", recipe_id="chicken_pepper_pan", servings="4").status_code == 200
+    assert post(first, "meal_plan", day="2", recipe_id="chicken_rice", servings="2").status_code == 200
     with TestClient(app) as second:
-        assert "Vistas tortiljas" in second.get("/ui/home/?view=planner&date=2026-10-01").text
+        assert "Vistas panna ar papriku un tomātiem" in second.get("/ui/home/?view=planner&date=2026-10-01").text
         assert post(second, "meal_sync").status_code == 200
         state, _ = read_household(db, "test-family")
         chicken = next(row for row in state["shopping"] if row["ingredient_id"] == "chicken")
-        assert Decimal(chicken["amount"]) == 700
+        assert Decimal(chicken["amount"]) == 750
         assert chicken["unit"] == "g" and chicken["product_id"] is None
         ids = [row["item_id"] for row in state["shopping"]]
         post(second, "toggle", item_id=chicken["item_id"])
@@ -702,9 +702,9 @@ def test_meal_plan_persists_portions_and_aggregates_without_duplicate_purchases(
 def test_plan_changes_replace_only_generated_week_and_keep_manual_items(data):
     db, client, _ = data
     post(client, "add", name="Vistas fileja")
-    post(client, "meal_plan", day="0", recipe_id="tortillas", servings="4")
+    post(client, "meal_plan", day="0", recipe_id="chicken_pepper_pan", servings="4")
     post(client, "meal_sync")
-    post(client, "meal_plan", day="0", recipe_id="tortillas", servings="8")
+    post(client, "meal_plan", day="0", recipe_id="chicken_pepper_pan", servings="8")
     post(client, "meal_sync")
     state, _ = read_household(db, "test-family")
     chicken = next(r for r in state["shopping"] if r.get("ingredient_id") == "chicken")
@@ -725,21 +725,21 @@ def test_weeks_units_and_existing_households_remain_independent(data):
     state = {"settings": {"people": 4}, "shopping": [], "favorites": []}
     assert meal_context(state, DAY)["meal_count"] == 0
     for selected in ("2026-10-01", "2026-10-08"):
-        form = {"date": selected, "day": "0", "recipe_id": "omelette", "servings": "2"}
+        form = {"date": selected, "day": "0", "recipe_id": "potato_egg_pan", "servings": "2"}
         change_meals(state, "meal_plan", form)
         change_meals(state, "meal_sync", form)
     assert len(state["shopping"]) == 8
     assert {r["meal_week"] for r in state["shopping"]} == {"2026-09-28", "2026-10-05"}
     assert {r["unit"] for r in state["shopping"]} == {"g", "ml", "gab."}
-    assert all(Decimal(r["amount"]) == 4 for r in state["shopping"] if r["ingredient_id"] == "eggs")
+    assert all(Decimal(r["amount"]) == 3 for r in state["shopping"] if r["ingredient_id"] == "eggs")
 
 
 @pytest.mark.parametrize("values", [
-    {"day": "7", "recipe_id": "pasta", "servings": "4"},
+    {"day": "7", "recipe_id": "chicken_rice", "servings": "4"},
     {"day": "0", "recipe_id": "made-up", "servings": "4"},
-    {"day": "0", "recipe_id": "pasta", "servings": "0"},
-    {"day": "0", "recipe_id": "pasta", "servings": "13"},
-    {"day": "0", "recipe_id": "pasta", "servings": "NaN"},
+    {"day": "0", "recipe_id": "chicken_rice", "servings": "0"},
+    {"day": "0", "recipe_id": "chicken_rice", "servings": "13"},
+    {"day": "0", "recipe_id": "chicken_rice", "servings": "NaN"},
 ])
 def test_invalid_meal_plan_is_not_saved(data, values):
     db, client, _ = data
@@ -764,7 +764,7 @@ def test_ingredient_selection_prices_used_amount_and_whole_packs(data):
     db, client, _ = data
     chicken = offer(db, name="Vista", package_text_raw="500 g", price="3.00")
     assert post(client, "ingredient_bind", ingredient_id="chicken", product_id=str(chicken.id)).status_code == 200
-    post(client, "meal_plan", day="0", recipe_id="tortillas", servings="6")
+    post(client, "meal_plan", day="0", recipe_id="chicken_rice", servings="6")
     post(client, "meal_sync")
     context = build_live_context(db, "test-family", DAY)
     row = next(r for r in context["shopping"]["rows"] if r.get("ingredient_id") == "chicken")
@@ -781,13 +781,15 @@ def test_ingredient_selection_prices_used_amount_and_whole_packs(data):
 
 def test_complete_recipe_prices_use_selected_products_without_global_matching(data):
     db, client, _ = data
-    for key, pack, price in [("chicken", "500 g", "3"), ("tortilla", "8 Stück", "2"), ("pepper", "250 g", "1"), ("salad", "150 g", "2")]:
+    for key, pack, price in [("chicken", "500 g", "3"), ("pepper", "300 g", "1"), ("tomato", "250 g", "1"), ("oil", "500 ml", "2")]:
         row = offer(db, name=key, sku=key, package_text_raw=pack, price=price)
         assert post(client, "ingredient_bind", ingredient_id=key, product_id=str(row.id)).status_code == 200
     context = build_live_context(db, "test-family", DAY)
-    recipe = next(r for r in context["recipes"] if r["id"] == "tortillas")
-    assert recipe["price_complete"] and recipe["cost_label"] == "2,00 €"
-    assert recipe["purchase_label"] == "8,00 €"
+    recipe = next(r for r in context["recipes"] if r["id"] == "chicken_pepper_pan")
+    # Used: 3 + 1 + 1 + 20/500*2 = 5,08 for 4 portions -> 1,27 each;
+    # whole packs: 3 + 1 + 1 + 2 = 7,00.
+    assert recipe["price_complete"] and recipe["cost_label"] == "1,27 €"
+    assert recipe["purchase_label"] == "7,00 €"
 
 
 @pytest.mark.parametrize("pack,mode,key", [("1 l",None,"chicken"),("400 g / 500 g",None,"chicken"),("500 g","unit_price_only","chicken"),(None,None,"chicken")])
@@ -832,7 +834,7 @@ def test_measured_basket_compares_whole_packs_and_selection_resets_check(data):
         db.add(OfferProductLink(offer_candidate_id=row.id, canonical_product_id=canonical.id, link_method="reviewed-test", confidence=Decimal("1")))
     db.commit()
     post(client, "ingredient_bind", ingredient_id="chicken", product_id=str(a.id))
-    post(client, "meal_plan", day="0", recipe_id="tortillas", servings="6")
+    post(client, "meal_plan", day="0", recipe_id="chicken_rice", servings="6")
     post(client, "meal_sync")
     context = build_live_context(db, "test-family", DAY)
     assert {s["id"]:s["total_label"] for s in context["ranked_stores"]} == {"lidl":"6,00 €", "netto":"2,00 €"}
@@ -936,10 +938,12 @@ def test_eligible_recipe_price_still_requires_known_quantity(data):
     post(client, "ingredient_bind", ingredient_id="chicken", product_id=str(row.id))
     post(client, "price_eligibility", product_id=str(row.id), app="1")
     context = build_live_context(db, "test-family", DAY)
-    assert context["recipes"][0]["price_coverage"] == "1/4"
+    recipe = next(r for r in context["recipes"] if r["id"] == "chicken_rice")
+    assert recipe["price_coverage"] == "1/4"
     row.pricing_mode = "unit_price_only"
     db.commit()
-    assert build_live_context(db, "test-family", DAY)["recipes"][0]["price_coverage"] == "0/4"
+    recipe = next(r for r in build_live_context(db, "test-family", DAY)["recipes"] if r["id"] == "chicken_rice")
+    assert recipe["price_coverage"] == "0/4"
 
 
 def test_comparison_requires_confirmation_for_each_offer(data):
@@ -991,7 +995,7 @@ def test_shopping_bind_rejects_unknown_offer_and_meal_row(data):
     item = read_household(db, "test-family")[0]["shopping"][0]
     assert post(client, "shopping_bind", item_id=item["item_id"], product_id="not-an-offer").status_code == 422
     assert read_household(db, "test-family")[0]["shopping"][0]["product_id"] is None
-    post(client, "meal_plan", day="0", recipe_id="tortillas", servings="4")
+    post(client, "meal_plan", day="0", recipe_id="salmon_potatoes", servings="4")
     post(client, "meal_sync")
     meal = next(item for item in read_household(db, "test-family")[0]["shopping"] if item.get("meal_week"))
     assert post(client, "shopping_bind", item_id=meal["item_id"], product_id=str(row.id)).status_code == 422
@@ -1165,15 +1169,15 @@ def test_recipe_ingredient_context_round_trip_binds_exact_ingredient_and_returns
 
     recipes = client.get("/ui/home/?view=recipes&date=2026-10-01")
     assert recipes.status_code == 200
-    assert "id=\"ingredient-tortillas-chicken\"" in recipes.text
-    assert "view=deals&amp;date=2026-10-01&amp;recipe_id=tortillas&amp;ingredient_id=chicken" in recipes.text
+    assert "id=\"ingredient-chicken_rice-chicken\"" in recipes.text
+    assert "view=deals&amp;date=2026-10-01&amp;recipe_id=chicken_rice&amp;ingredient_id=chicken" in recipes.text
 
-    params = {"view": "deals", "date": "2026-10-01", "recipe_id": "tortillas", "ingredient_id": "chicken"}
+    params = {"view": "deals", "date": "2026-10-01", "recipe_id": "chicken_rice", "ingredient_id": "chicken"}
     deals = client.get("/ui/home/", params=params)
     assert deals.status_code == 200
     assert "Izvēlies produktu sastāvdaļai Vistas fileja" in deals.text
-    assert "Recepte: Vistas tortiljas" in deals.text
-    assert 'name="recipe_id" value="tortillas"' in deals.text
+    assert "Recepte: Vistas un rīsu panna ar papriku" in deals.text
+    assert 'name="recipe_id" value="chicken_rice"' in deals.text
     assert 'name="ingredient_id" value="chicken"' in deals.text
 
     detail = client.get("/ui/home/", params={**params, "product": str(row.id)})
@@ -1184,7 +1188,7 @@ def test_recipe_ingredient_context_round_trip_binds_exact_ingredient_and_returns
     assert parse_qs(urlsplit(close).query) == {
         "view": ["deals"],
         "date": ["2026-10-01"],
-        "recipe_id": ["tortillas"],
+        "recipe_id": ["chicken_rice"],
         "ingredient_id": ["chicken"],
     }
     cancelled = client.get(close)
@@ -1198,7 +1202,7 @@ def test_recipe_ingredient_context_round_trip_binds_exact_ingredient_and_returns
         "version": re.search(r'name="version" value="([^"]+)"', detail.text)[1],
         "date": "2026-10-01",
         "return_view": "deals",
-        "recipe_id": "tortillas",
+        "recipe_id": "chicken_rice",
         "ingredient_id": "chicken",
         "product_id": str(row.id),
     }
@@ -1210,23 +1214,23 @@ def test_recipe_ingredient_context_round_trip_binds_exact_ingredient_and_returns
     )
     assert response.status_code == 303
     assert response.headers["location"].endswith(
-        "?view=recipes&date=2026-10-01&saved=1#ingredient-tortillas-chicken"
+        "?view=recipes&date=2026-10-01&saved=1#ingredient-chicken_rice-chicken"
     )
     state, version = read_household(db, "test-family")
     assert version == 1
     assert state["ingredient_offers"] == {"chicken": str(row.id)}
     restored = client.get(response.headers["location"])
     assert restored.status_code == 200
-    assert 'id="ingredient-tortillas-chicken"' in restored.text
+    assert 'id="ingredient-chicken_rice-chicken"' in restored.text
 
 
 @pytest.mark.parametrize(
     "recipe_id,ingredient_id",
     [
         ("missing", "chicken"),
-        ("omelette", "chicken"),
-        ("tortillas", "missing"),
-        ("tortillas", ""),
+        ("feldsalat_salad", "chicken"),
+        ("chicken_rice", "missing"),
+        ("chicken_rice", ""),
         ("", "chicken"),
     ],
 )
@@ -1256,7 +1260,7 @@ def test_invalid_recipe_context_cannot_mutate_ingredient_binding(data):
             "version": re.search(r'name="version" value="([^"]+)"', page.text)[1],
             "date": "2026-10-01",
             "return_view": "deals",
-            "recipe_id": "omelette",
+            "recipe_id": "feldsalat_salad",
             "ingredient_id": "chicken",
             "product_id": str(row.id),
         },
@@ -1326,7 +1330,7 @@ def test_csrf_conflict_and_validation_have_distinct_html_error_semantics(data):
     assert "Atsvaidzināt datus" in conflict.text
     assert 'data-notice-kind="success"' not in conflict.text
 
-    invalid = post(client, "meal_plan", day="7", recipe_id="pasta", servings="4")
+    invalid = post(client, "meal_plan", day="7", recipe_id="chicken_rice", servings="4")
     assert invalid.status_code == 422
     assert invalid.headers["content-type"].startswith("text/html")
     assert 'data-notice-kind="error"' in invalid.text
