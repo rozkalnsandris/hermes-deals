@@ -85,15 +85,59 @@ def _first_http_url(value: Any) -> str | None:
     return None
 
 
+def _strike_label(strike: Any) -> str | None:
+    if isinstance(strike, dict):
+        label = strike.get("strikePriceLabel")
+        if isinstance(label, str) and label.strip():
+            return label.strip()
+    return None
+
+
+def _labelled_uvp(
+    current_price: dict[str, Any],
+    promotion_prices: Any,
+    sale_price: Decimal,
+) -> Decimal | None:
+    """The strike price the source itself labels "UVP".
+
+    ALDI's payload carries ``strikePriceLabel: "UVP"`` on its strike
+    prices. A UVP is the manufacturer's reference price, never the
+    store's own regular price (the Netto parser made the same call for
+    its printed "UVP" references): it is stored as labelled reference
+    evidence and must not become ``regular_price_eur``, because savings
+    and discount percentages may not be computed from a UVP.
+    """
+    strikes: list[Any] = [current_price.get("strikePrice")]
+    if isinstance(promotion_prices, list):
+        strikes.extend(
+            promo.get("strikePrice")
+            for promo in promotion_prices
+            if isinstance(promo, dict)
+        )
+    for strike in strikes:
+        label = _strike_label(strike)
+        if label is None or label.casefold() != "uvp":
+            continue
+        for key in ("strikePriceValue", "priceValue", "value"):
+            value = _decimal(strike.get(key))
+            if value is not None and value > sale_price:
+                return value
+    return None
+
+
 def _regular_price(current_price: dict[str, Any], sale_price: Decimal) -> Decimal | None:
     strike = current_price.get("strikePrice")
     candidates: list[Any] = []
 
     if isinstance(strike, dict):
-        candidates.extend(
-            strike.get(key)
-            for key in ("strikePriceValue", "priceValue", "value")
-        )
+        # A strike the source labels UVP is reference evidence, not a
+        # regular price; it is extracted separately by _labelled_uvp.
+        label = _strike_label(strike)
+        if label is None or label.casefold() != "uvp":
+            candidates.extend(
+                strike.get(key)
+                for key in ("strikePriceValue", "priceValue", "value")
+            )
     else:
         candidates.append(strike)
 
@@ -250,6 +294,9 @@ def parse_aldi_nord_html(
             continue
 
         unit_price, unit_label = _unit_price(current_price)
+        uvp = _labelled_uvp(
+            current_price, raw.get("promotionPrices"), sale_price
+        )
         brand = str(raw.get("brandName") or "").strip() or None
         description = str(raw.get("shortDescription") or "").strip() or None
         package = str(raw.get("salesUnit") or "").strip() or None
@@ -264,6 +311,8 @@ def parse_aldi_nord_html(
                 package_text_raw=package,
                 price_eur=sale_price,
                 regular_price_eur=_regular_price(current_price, sale_price),
+                reference_price_eur=uvp,
+                reference_price_kind="uvp" if uvp is not None else None,
                 unit_price_eur=unit_price,
                 unit_label=unit_label,
                 valid_from=valid_from,

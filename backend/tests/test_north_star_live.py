@@ -1014,7 +1014,7 @@ def test_personal_overview_uses_explicit_choices_not_catalogue_page(data):
     db, client, _ = data
     a = offer(db, name="Z selected", sku="personal-a", package_text_raw="500 g")
     b = offer(db, name="A favorite", sku="personal-b")
-    offer(db, name="Unrelated", sku="unrelated")
+    unrelated = offer(db, name="Unrelated", sku="unrelated", regular_price_eur=Decimal("1.99"))
     post(client, "add", product_id=str(a.id))
     post(client, "favorite", product_id=str(a.id))
     post(client, "ingredient_bind", ingredient_id="chicken", product_id=str(a.id))
@@ -1023,22 +1023,31 @@ def test_personal_overview_uses_explicit_choices_not_catalogue_page(data):
     assert not context["offers"]
     assert [o["id"] for o in context["personal_offers"]] == [str(a.id), str(b.id)]
     assert context["personal_offers"][0]["reasons"] == ["Tavā sarakstā", "Saglabāts favorītos", "Izvēlēts receptēm"]
+    # #1312 panel: tier 1 personal choices first, then the savings fill.
+    assert [o["id"] for o in context["panel_deals"]] == [str(a.id), str(b.id), str(unrelated.id)]
+    assert context["panel_deals"][2]["reasons"] == ["Lielākais ietaupījums šonedēļ"]
     page = client.get('/ui/home/?view=overview&date=2026-10-01')
-    assert "Tavas ģimenes izvēlētie produkti" in page.text and "Tavā sarakstā · Saglabāts favorītos" in page.text
+    assert "Tieši jums izdevīgi piedāvājumi" in page.text and "Tavā sarakstā · Saglabāts favorītos" in page.text
 
 
 def test_personal_overview_excludes_expired_future_and_purchased_only_choices(data):
     db, client, _ = data
     expired = offer(db, sku="expired", valid_until=date(2026,9,30))
     future = offer(db, sku="future", collected_day=2)
-    bought = offer(db, sku="bought")
+    bought = offer(db, sku="bought", regular_price_eur=Decimal("1.99"))
     post(client, "favorite", product_id=str(expired.id))
     post(client, "favorite", product_id=str(future.id))
     post(client, "add", product_id=str(bought.id))
     item = read_household(db, "test-family")[0]["shopping"][0]
     post(client, "toggle", item_id=item["item_id"])
     assert not build_live_context(db, "test-family", DAY)["personal_offers"]
-    assert "Izvēlētās dienas piedāvājumi" in client.get('/ui/home/?view=overview&date=2026-10-01').text
+    # #1312 panel: expired/future rows never enter; the still-current
+    # bought row may only appear as an honestly labelled tier-2 fill.
+    panel = build_live_context(db, "test-family", DAY)["panel_deals"]
+    assert [o["id"] for o in panel] == [str(bought.id)]
+    assert panel[0]["reasons"] == ["Lielākais ietaupījums šonedēļ"]
+    page = client.get('/ui/home/?view=overview&date=2026-10-01')
+    assert "Tieši jums izdevīgi piedāvājumi" in page.text and "Lielākais ietaupījums šonedēļ" in page.text
 
 
 @pytest.mark.parametrize("view", ["overview", "deals", "list", "planner", "recipes", "favorites", "history", "statistics", "settings"])
@@ -2281,7 +2290,7 @@ def test_dark_shell_and_sync_footer_render(data):
     offer(db)
     page = client.get("/ui/home/?view=overview&date=2026-10-01")
     assert page.status_code == 200, page.text
-    assert 'href="/ui/home/static/dark.css?v=dark-shell-v1"' in page.text
+    assert 'href="/ui/home/static/dark.css?v=dark-shell-v2"' in page.text
     assert '<meta name="theme-color" content="#0b0f16">' in page.text
     assert '<meta name="color-scheme" content="dark">' in page.text
     assert "TAVA IKDIENA" in page.text

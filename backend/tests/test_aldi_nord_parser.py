@@ -148,6 +148,27 @@ class AldiNordParserTest(unittest.TestCase):
         )
         self.assertEqual(offer.parser_version, "aldi-nord-v1")
 
+    def test_uvp_labelled_strike_is_reference_not_regular(self) -> None:
+        # ALDI labels its strike price "UVP" in the payload. A UVP is
+        # the manufacturer's reference price: it must be stored as
+        # labelled reference evidence, never as regular_price_eur,
+        # because savings may not be computed from a UVP (#1312).
+        row = dict(self.offer_map["2052"])
+        row["currentPrice"] = dict(row["currentPrice"])
+        row["currentPrice"]["strikePrice"] = {
+            "strikePriceValue": 3.79,
+            "strikePriceLabel": "UVP",
+        }
+        offers = parse_aldi_nord_html(
+            _html_with_offer_map({"2052": row}),
+            self.context,
+        )
+        self.assertEqual(len(offers), 1)
+        offer = offers[0]
+        self.assertIsNone(offer.regular_price_eur)
+        self.assertEqual(offer.reference_price_eur, Decimal("3.79"))
+        self.assertEqual(offer.reference_price_kind, "uvp")
+
     def test_uses_epoch_validity_as_fallback(self) -> None:
         row = dict(self.offer_map["3758"])
         row["promotionPrices"] = []

@@ -1,6 +1,9 @@
 """Project existing offer services into the north-star UI. No demo imports/data."""
+import logging
+import re
+import unicodedata
 from datetime import date, datetime, time, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from urllib.parse import urlsplit
 from uuid import UUID
 from time import monotonic
@@ -35,7 +38,11 @@ from app.lidl_verified_booklets import read_verified_lidl_booklet
 from app.price_intelligence import (
     build_offer_price_intelligence, summarize_price_history, _series_predicate,
     history_cutoff, list_price_history_series, observed_price,
+    prior_window_minimum,
 )
+from app.price_history_archive import berlin_day
+
+logger = logging.getLogger(__name__)
 
 D = Decimal
 STORES = [("lidl", "LIDL"), ("netto", "Netto"), ("aldi_nord", "ALDI Nord"), ("edeka", "EDEKA"), ("kaufland", "Kaufland")]
@@ -59,6 +66,47 @@ def safe_url(value):
 
 def valid_window(start, end, day):
     return bool(start and end and start <= day <= end)
+
+
+def _aldi_payload_uvp_value(row):
+    """The strike value ALDI's own payload labels "UVP", if present.
+
+    Rows collected before the parser fix carry that value in
+    ``regular_price_eur``; the payload label is the source of truth, so
+    the read path can recognise the stored regular price as the UVP
+    reference it actually is (see _labelled_uvp in the ALDI parser).
+    """
+    if row.source_chain != "aldi_nord":
+        return None
+    # Catalogue projections (CurrentDealOut) carry no payload; the
+    # demotion then simply does not apply on that surface.
+    payload = getattr(row, "raw_payload", None) or {}
+    strikes = []
+    current = payload.get("currentPrice")
+    if isinstance(current, dict):
+        strikes.append(current.get("strikePrice"))
+    promos = payload.get("promotionPrices")
+    if isinstance(promos, list):
+        strikes.extend(
+            promo.get("strikePrice")
+            for promo in promos
+            if isinstance(promo, dict)
+        )
+    for strike in strikes:
+        if not isinstance(strike, dict):
+            continue
+        label = strike.get("strikePriceLabel")
+        if not (isinstance(label, str) and label.strip().casefold() == "uvp"):
+            continue
+        for key in ("strikePriceValue", "priceValue", "value"):
+            value = strike.get(key)
+            if value is None or isinstance(value, bool):
+                continue
+            try:
+                return D(str(value))
+            except (InvalidOperation, ValueError, TypeError):
+                continue
+    return None
 
 
 def offer_view(row, day, *, favorite_id=None, eligibility=None):
@@ -89,15 +137,30 @@ def offer_view(row, day, *, favorite_id=None, eligibility=None):
     usable = min(candidates) if candidates and fixed and (row.package_text_raw or "").strip() else None
     # Keep source display and history separate from household eligibility.
     regular = row.regular_price_eur if fixed and base_current else None
+    uvp_reference = None
+    if (getattr(row, "reference_price_kind", None) == "uvp"
+            and getattr(row, "reference_price_eur", None) is not None):
+        uvp_reference = row.reference_price_eur
+    elif regular is not None and _aldi_payload_uvp_value(row) == regular:
+        # Stored before the parser fix: ALDI's strike sits in
+        # regular_price_eur, but ALDI's own payload labels it "UVP".
+        # Treat it as the labelled reference it is — display-only,
+        # never savings/discount math.
+        uvp_reference, regular = regular, None
     reference_label = money(regular) if regular else None
-    if (reference_label is None and getattr(row, "reference_price_kind", None) == "uvp"
-            and getattr(row, "reference_price_eur", None) is not None
-            and amount is not None and row.reference_price_eur > amount):
+    if (reference_label is None and uvp_reference is not None
+            and amount is not None and uvp_reference > amount):
         # Labelled UVP reference: displayed struck-through like the source
         # card, but never used for savings/discount math (that stays
         # regular-price based).
-        reference_label = f"UVP {money(row.reference_price_eur)}"
+        reference_label = f"UVP {money(uvp_reference)}"
     savings = regular - amount if regular is not None and amount is not None and regular > amount and not conditions else None
+    # A source-printed discount % (today only Lidl stores one, from its
+    # flyer text) is source data: it may be shown labelled as such, but
+    # it is never a price we computed and never implies a € savings.
+    source_discount = None
+    if savings is None and getattr(row, "discount_percent", None):
+        source_discount = int(row.discount_percent)
     row_id = getattr(row, "offer_candidate_id", None) or row.id
     return {"is_current": bool((base_current or app_current) and amount is not None), "id": str(row_id), "name": row.product_name_raw, "package": _package_label(row),
             "category": "food", "emoji": "📦", "image_url": safe_url(row.source_image_url), "source_url": safe_url(row.source_url),
@@ -106,6 +169,7 @@ def offer_view(row, day, *, favorite_id=None, eligibility=None):
             "price_label": money(amount) + (f"/{row.unit_label}" if not fixed and row.unit_label and amount is not None else ""),
             "reference_label": reference_label,
             "savings_label": money(savings), "discount": int(savings / regular * 100) if savings else None,
+            "savings": savings, "source_discount": source_discount,
             "unit_price_label": money(row.unit_price_eur) + "/" + row.unit_label if row.unit_price_eur is not None and row.unit_label else "",
             "condition": " · ".join(conditions), "favorite": bool(favorite_id), "favorite_id": favorite_id or str(row_id),
             "valid_label": f"{row.valid_from:%d.%m.%Y}–{row.valid_until:%d.%m.%Y}" if row.valid_from and row.valid_until else "Derīgums nav norādīts",
@@ -779,6 +843,253 @@ def _auto_ingredient_choices(db: Session, day: date) -> dict:
     return choices
 
 
+# --- #1312: "Tieši jums izdevīgi piedāvājumi" overview panel ---------
+#
+# Tier 1 is the household's own choices (personal_offers above, built
+# unchanged). Tier 2 fills the panel to six rows with the week's
+# biggest honest savings and is labelled as such — it never pretends
+# to be a personal choice. Guards, the badge gate and the labels follow
+# the decisions recorded on issue #1312 (2026-12-25).
+
+_PANEL_ROW_LIMIT = 6
+_PANEL_PER_STORE_CAP = 3
+_PANEL_MIN_SAVINGS = D("0.50")
+_PANEL_TIER2_REASON = "Lielākais ietaupījums šonedēļ"
+_BADGE_GATE_MIN_PRIOR_DAYS = 3
+
+# ALDI categoryIDs are the first guard signal where a payload carries
+# more than the generic "Angebote" entry; in current payloads they
+# usually do not, so the keyword pass below is what actually guards the
+# panel today (research on #1312). Other chains expose no category
+# field in their stored payloads, so the same keyword pass — over the
+# full product name, brand and description those chains publish — is
+# their equivalent signal.
+_ALDI_CATEGORY_GUARDS = {
+    "alcohol": {"bier", "biere", "wein", "weine", "sekt", "champagner",
+                "spirituosen", "alkohol", "alkoholische-getraenke"},
+    "nonfood": {"airfryer", "haushalt", "drogerie", "koerperpflege",
+                "textilien", "werkzeug", "garten", "elektro",
+                "elektrogeraete", "nonfood", "spielwaren"},
+}
+
+_ALCOHOL_TERMS = (
+    "bier", "sekt", "champagner", "prosecco", "whisky", "whiskey",
+    "vodka", "wodka", "ouzo", "grappa", "cognac", "tequila", "bourbon",
+    "likör", "liqueur", "schnaps", "heineken",
+)
+_ALCOHOL_WORDS = {"rum", "gin", "korn"}
+_VOL_RE = re.compile(r"\d+(?:[.,]\d+)?\s*%\s*vol\b", re.IGNORECASE)
+_NONFOOD_TERMS = (
+    "zahnbürste", "zahncreme", "zahnpasta", "waschmittel",
+    "weichspüler", "spülmittel", "reiniger", "shampoo", "duschgel",
+    "batterie", "akku", "werkzeug", "bohrmaschine", "rasenmäher",
+    "handtuch", "socken", "slips", "spielzeug", "lampe", "airfryer",
+    "milchaufschäumer", "kaffeemaschine", "wasserkocher",
+    "staubsauger", "windeln", "toilettenpapier", "küchenrolle",
+    "kopfkissen",
+    # ALDI/Lidl non-food private labels.
+    "parkside", "silvercrest", "crivit", "livarno", "workzone",
+    "ferrex", "gardenline", "esmara", "pepperts", "up2fashion",
+)
+
+
+def _fold_text(value) -> str:
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return text.casefold()
+
+
+_ALCOHOL_TERMS_FOLDED = tuple(_fold_text(term) for term in _ALCOHOL_TERMS)
+_NONFOOD_TERMS_FOLDED = tuple(_fold_text(term) for term in _NONFOOD_TERMS)
+
+
+def _panel_exclusion(row):
+    """'alcohol' / 'nonfood' when a tier-2 candidate must stay out of
+    the grocery panel, else None. Tier 1 (the family's own choices) is
+    never filtered by this — it only guards the savings fill."""
+    if row.source_chain == "aldi_nord":
+        payload = row.raw_payload or {}
+        categories = payload.get("categoryIDs")
+        if isinstance(categories, list):
+            slugs = {
+                _fold_text(item).strip()
+                for item in categories
+                if isinstance(item, str) and item.strip()
+            }
+            slugs.discard("angebote")
+            for kind, guarded in _ALDI_CATEGORY_GUARDS.items():
+                if slugs & guarded:
+                    return kind
+    text = " ".join(
+        part for part in (
+            row.product_name_raw, row.brand_raw, row.description_raw,
+        ) if part
+    )
+    if _VOL_RE.search(text):
+        return "alcohol"
+    folded = _fold_text(text)
+    # "wein" also hides inside Schwein (pork), Weintrauben (grapes)
+    # and Weinessig (wine vinegar) — none of those are alcohol.
+    wein_text = (
+        folded.replace("schwein", " ").replace("weintraub", " ")
+        .replace("weinessig", " ")
+    )
+    if "wein" in wein_text:
+        return "alcohol"
+    if any(term in folded for term in _ALCOHOL_TERMS_FOLDED):
+        return "alcohol"
+    words = set(re.findall(r"[a-z0-9]+", folded))
+    if words & _ALCOHOL_WORDS:
+        return "alcohol"
+    if any(term in folded for term in _NONFOOD_TERMS_FOLDED):
+        return "nonfood"
+    return None
+
+
+def _panel_product_key(row):
+    return (
+        row.source_chain,
+        _fold_text(row.brand_raw),
+        _fold_text(row.product_name_raw),
+    )
+
+
+def _apply_badge_gate(db, row, quote, stats):
+    """§ 11 PAngV gate for one panel row (#1312 decision 3).
+
+    A computed −%/savings badge survives only when the offer's current
+    price is not above the series' lowest price of the prior 30 days
+    (archive #1305). Too little history (< 3 prior days) keeps the
+    badge but is counted, so the gap stays visible in the logs.
+    """
+    if quote.get("discount") is None:
+        quote["badge_gate"] = "not_applicable"
+        return quote
+    current = observed_price(row)
+    if current is None:
+        quote["badge_gate"] = "not_applicable"
+        return quote
+    minimum, prior_days = prior_window_minimum(
+        db, row, as_of=berlin_day(row.collected_at))
+    if prior_days < _BADGE_GATE_MIN_PRIOR_DAYS:
+        quote["badge_gate"] = "insufficient_history"
+        stats["insufficient_history"] += 1
+    elif minimum is not None and current > minimum:
+        quote["discount"] = None
+        quote["savings"] = None
+        quote["savings_label"] = money(None)
+        quote["badge_gate"] = "blocked"
+        stats["blocked"] += 1
+    else:
+        quote["badge_gate"] = "passed"
+        stats["passed"] += 1
+    return quote
+
+
+def _panel_latest_rows(db, day):
+    """Freshest fixed-package ORM row per offer identity for the
+    panel scan. Ranked in Python on purpose: the DISTINCT ON form
+    (_latest_identity_stmt) is silently ignored by SQLite, which
+    would resurrect stale rows in tests and any non-Postgres run."""
+    start = datetime.combine(
+        day - timedelta(days=45), time.min, tzinfo=ZoneInfo("Europe/Berlin"),
+    ).astimezone(timezone.utc)
+    stmt = select(OfferCandidateRecord).where(
+        OfferCandidateRecord.source_offer_id.is_not(None),
+        OfferCandidateRecord.source_offer_id != "",
+        or_(
+            OfferCandidateRecord.pricing_mode.is_(None),
+            OfferCandidateRecord.pricing_mode == "fixed_package",
+        ),
+        OfferCandidateRecord.collected_at >= start,
+        OfferCandidateRecord.collected_at < history_cutoff(day),
+    )
+    def stamp(row):
+        value = row.collected_at
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return (value, str(row.id))
+
+    best: dict[tuple, OfferCandidateRecord] = {}
+    for row in db.scalars(stmt):
+        key = (
+            row.source_chain,
+            row.source_store_external_id,
+            row.source_offer_id,
+        )
+        current = best.get(key)
+        if current is None or stamp(row) > stamp(current):
+            best[key] = row
+    return best.values()
+
+
+def _panel_deals(db, day, personal_offers, rows_by_id, quote_for,
+                 favorite_latest):
+    """Overview panel rows (#1312): tier 1 personal choices first,
+    then a guarded savings fill up to six rows."""
+    stats = {"passed": 0, "insufficient_history": 0, "blocked": 0}
+    panel = []
+    seen_ids = set()
+    seen_products = set()
+    for quote in personal_offers[:_PANEL_ROW_LIMIT]:
+        entry = {**quote}
+        row = rows_by_id.get(entry["id"])
+        if row is not None:
+            # Rebuild the quote from the ORM row: the catalogue
+            # projection carries neither the payload (ALDI UVP
+            # demotion) nor the reference fields the gate and the
+            # honest labels need.
+            rebuilt = quote_for(
+                row, favorite_id=favorite_latest.get(entry["id"]))
+            rebuilt["reasons"] = entry["reasons"]
+            rebuilt["priority"] = entry["priority"]
+            entry = rebuilt
+            _apply_badge_gate(db, row, entry, stats)
+            seen_ids.add(entry["id"])
+            seen_products.add(_panel_product_key(row))
+        panel.append(entry)
+    slots = _PANEL_ROW_LIMIT - len(panel)
+    if slots > 0:
+        candidates = []
+        for row in _panel_latest_rows(db, day):
+            if str(row.id) in seen_ids:
+                continue
+            if _panel_exclusion(row) is not None:
+                continue
+            quote = quote_for(
+                row, favorite_id=favorite_latest.get(str(row.id)))
+            savings = quote.get("savings")
+            if not quote["is_current"] or savings is None:
+                continue
+            if savings < _PANEL_MIN_SAVINGS:
+                continue
+            candidates.append((row, quote))
+        candidates.sort(key=lambda item: (
+            -item[1]["savings"],
+            not item[1]["image_url"],
+            item[1]["name"].casefold(),
+        ))
+        per_store: dict[str, int] = {}
+        for row, quote in candidates:
+            if slots <= 0:
+                break
+            key = _panel_product_key(row)
+            if key in seen_products:
+                continue
+            if per_store.get(row.source_chain, 0) >= _PANEL_PER_STORE_CAP:
+                continue
+            seen_products.add(key)
+            per_store[row.source_chain] = per_store.get(
+                row.source_chain, 0) + 1
+            entry = {**quote, "reasons": [_PANEL_TIER2_REASON]}
+            _apply_badge_gate(db, row, entry, stats)
+            panel.append(entry)
+            slots -= 1
+    if any(stats.values()):
+        logger.info("personal panel badge gate %s: %s", day, stats)
+    return panel
+
+
 def build_live_context(db: Session, household_id: str, day: date, *, view="overview", query="", retailer="", sort="name", product=None, offset=0, booklet_page=1, booklet_retailer="netto", ingredient_id=None):
     state, version = read_household(db, household_id)
     def quote_for(row, *, favorite_id=None):
@@ -871,6 +1182,18 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             entry["reasons"].append(reason)
         entry["priority"] = min(entry["priority"], priority)
     personal_offers = sorted(personal.values(), key=lambda row: (row["priority"], row["name"].casefold(), row["id"]))
+    panel_deals = []
+    if view == "overview":
+        personal_ids = [quote["id"] for quote in personal_offers[:_PANEL_ROW_LIMIT]]
+        rows_by_id = {}
+        if personal_ids:
+            rows_by_id = {
+                str(row.id): row
+                for row in db.scalars(select(OfferCandidateRecord).where(
+                    OfferCandidateRecord.id.in_([UUID(value) for value in personal_ids])))
+            }
+        panel_deals = _panel_deals(
+            db, day, personal_offers, rows_by_id, quote_for, favorite_latest)
     preferred = state.get("preferred_retailers", [key for key, _ in STORES])
     excluded_branches = set(state.get("excluded_branches", []))
     branch_options = {}
@@ -1108,7 +1431,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
     return {**meals, "ingredient_choices": list(INGREDIENTS.values()), "demo": False, "base_path": "/ui/home", "view": view, "state_version": version,
             "selected_date": day.isoformat(), "pricing_day_label": f"{pricing_day:%d.%m.%Y}" if pricing_day != day else None, "week_label": f"{day.isocalendar().week}. nedēļa ({start:%d.%m.} – {start + timedelta(days=6):%d.%m.%Y})",
             "prev_date": (day - timedelta(days=7)).isoformat(), "next_date": (day + timedelta(days=7)).isoformat(),
-            "booklet": booklet, "booklet_retailers": BOOKLET_RETAILERS, "settings": state["settings"], "personal_offers": personal_offers, "offers": offers, "favorites": favorites, "retailers": [{"id": key, "name": name} for key, name in STORES],
+            "booklet": booklet, "booklet_retailers": BOOKLET_RETAILERS, "settings": state["settings"], "personal_offers": personal_offers, "panel_deals": panel_deals, "offers": offers, "favorites": favorites, "retailers": [{"id": key, "name": name} for key, name in STORES],
             "shopping": {"rows": shopping_rows, "count": len(shopping_rows), "checked_count": sum(item["checked"] for item in shopping_rows),
                          "total_label": money(None if required and unknown == required else total), "unknown_count": unknown, "required": required},
             "ranked_stores": ranked, "best_store": best_single, "two_store_plan": pair, "pair_status": pair_status, "preferred_retailers": preferred, "branch_options": [branch_options[key] for key in sorted(branch_options)],

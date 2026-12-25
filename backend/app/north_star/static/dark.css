@@ -156,6 +156,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .price-cell del { color: #8a93a3; }
 .condition { color: var(--warning) !important; }
 .discount { background: var(--discount-bg); color: var(--discount-ink); }
+/* Source-printed discount (#1312): the source's own number, never a
+   computed saving — outlined and muted, with its label under it. */
+.discount.discount-source { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.source-discount-note { display: block; margin-top: 3px; color: var(--muted); font-size: .68rem; }
 .product-picture { background: var(--surface-inset); }
 
 /* Filters. */
