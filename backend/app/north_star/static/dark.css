@@ -124,6 +124,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .store-score { background: var(--surface-raised); border-color: var(--line); }
 .store-score:hover { border-color: #2e4a38; }
 .best-store { background: var(--green-soft); border-color: var(--green-line); box-shadow: inset 0 3px var(--green); }
+/* #1311: the score winner takes the mockup gold, not the basket green. */
+.store-panel .best-store { border-color: var(--gold); box-shadow: inset 0 3px var(--gold); }
+.store-panel .best-store .store-total { color: var(--gold); }
+.store-panel .coverage-bar { background: #1c2635; }
+.store-panel .coverage-bar span { background: var(--green); }
+.store-panel .best-store .coverage-bar span { background: var(--gold); }
+.store-status { color: var(--muted); font-size: .8125rem; line-height: 1.5; margin: 12px 0 7px; }
+.store-muted { opacity: .72; }
+.points-unit { font-size: .75rem; color: var(--muted); }
 .store-total { color: var(--ink); }
 .store-mark { background: #fff; border-color: var(--line); } /* logo chips stay white so brand logos keep their own contrast */
 .coverage-bar { background: #242c38; }

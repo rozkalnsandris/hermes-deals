@@ -2290,7 +2290,7 @@ def test_dark_shell_and_sync_footer_render(data):
     offer(db)
     page = client.get("/ui/home/?view=overview&date=2026-10-01")
     assert page.status_code == 200, page.text
-    assert 'href="/ui/home/static/dark.css?v=dark-shell-v3"' in page.text
+    assert 'href="/ui/home/static/dark.css?v=dark-shell-v4"' in page.text
     assert '<meta name="theme-color" content="#0b0f16">' in page.text
     assert '<meta name="color-scheme" content="dark">' in page.text
     assert "TAVA IKDIENA" in page.text
