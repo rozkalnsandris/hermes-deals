@@ -562,220 +562,88 @@
   ],
   "completed_issue_count": 327,
   "completed_weighted_gate_count": 67,
-  "generated_at": "2026-12-24T12:23:28.489911Z",
-  "generated_at_local": "2026-12-24T13:23:28.489911+01:00",
+  "generated_at": "2026-12-25T12:09:21.338597Z",
+  "generated_at_local": "2026-12-25T13:09:21.338597+01:00",
   "overall_completed_units": 1000,
   "overall_percent_tenths": 1000,
-  "previous_day": "2026-12-23",
+  "previous_day": "2026-12-24",
   "previous_day_completed_gate_count": 5,
   "previous_day_completed_gates": [
     {
-      "category_id": "aldi",
-      "closed_at": "2026-12-23T21:43:54Z",
-      "id": "aldi-parity-ledger",
-      "issue": 56,
-      "label": "Complete real A3.1 visual offer-to-page parity ledger",
-      "units": 15
+      "category_id": "comparison",
+      "closed_at": "2026-12-24T09:34:43Z",
+      "id": "comparison-api-ui",
+      "issue": 30,
+      "label": "Best-price API and family-facing UI",
+      "units": 30
     },
     {
-      "category_id": "aldi",
-      "closed_at": "2026-12-23T21:43:49Z",
-      "id": "aldi-weekly",
-      "issue": 165,
-      "label": "Two weekly shadow families, canary, timer and rollback",
-      "units": 10
+      "category_id": "comparison",
+      "closed_at": "2026-12-24T09:34:40Z",
+      "id": "comparison-canaries",
+      "issue": 29,
+      "label": "Audited comparison-family identity canaries",
+      "units": 30
     },
     {
-      "category_id": "edeka",
-      "closed_at": "2026-12-23T21:43:47Z",
-      "id": "edeka-weekly",
-      "issue": 26,
-      "label": "Canary replay, scheduler, stale-source monitoring and rollback",
-      "units": 15
+      "category_id": "meal-planning",
+      "closed_at": "2026-12-24T10:12:00Z",
+      "id": "meal-planning-complete",
+      "issue": 34,
+      "label": "Recipe and meal suggestions integrated with the shopping list",
+      "units": 30
     },
     {
-      "category_id": "netto",
-      "closed_at": "2026-12-23T17:52:38Z",
-      "id": "netto-extraction-gates",
-      "issue": 27,
-      "label": "Audited per-field promotion gates",
-      "units": 15
+      "category_id": "shopping-list",
+      "closed_at": "2026-12-24T09:58:34Z",
+      "id": "shopping-list-complete",
+      "issue": 33,
+      "label": "Persistent family list and explainable basket allocation",
+      "units": 40
     },
     {
-      "category_id": "netto",
-      "closed_at": "2026-12-23T16:11:37Z",
-      "id": "netto-weekly",
-      "issue": 28,
-      "label": "Two genuine unattended weekly transitions and monitoring",
-      "units": 15
+      "category_id": "weekly-overview",
+      "closed_at": "2026-12-24T09:45:20Z",
+      "id": "weekly-complete",
+      "issue": 31,
+      "label": "Trustworthy all-retailer weekly overview",
+      "units": 30
     }
   ],
-  "previous_day_completed_issue_count": 27,
+  "previous_day_completed_issue_count": 5,
   "previous_day_completed_issues": [
     {
-      "closed_at": "2026-12-23T15:47:01Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/20",
-      "number": 20,
-      "title": "P0 B15M2: complete least-privilege V08 shadow migration and API regression"
+      "closed_at": "2026-12-24T09:34:40Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/29",
+      "number": 29,
+      "title": "P1 Data: expand canonical identity graph with audited comparison-family canaries"
     },
     {
-      "closed_at": "2026-12-23T21:43:47Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/26",
-      "number": 26,
-      "title": "P1 EDEKA: finish regional source, normalization and weekly production pipeline"
+      "closed_at": "2026-12-24T09:34:43Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/30",
+      "number": 30,
+      "title": "P1 Product: expose comparison-family best-price API and UI"
     },
     {
-      "closed_at": "2026-12-23T17:52:38Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/27",
-      "number": 27,
-      "title": "P1 Netto: promote title/package extraction only after audited review gates"
+      "closed_at": "2026-12-24T09:45:20Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/31",
+      "number": 31,
+      "title": "P1 UI: complete weekly special-period overview for all retailers"
     },
     {
-      "closed_at": "2026-12-23T16:11:37Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/28",
-      "number": 28,
-      "title": "P1 Netto: finish unattended weekly refresh with evidence-aware daily specials"
+      "closed_at": "2026-12-24T09:58:34Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/33",
+      "number": 33,
+      "title": "P2 Product: finish persistent shopping list and basket optimization"
     },
     {
-      "closed_at": "2026-12-23T21:49:07Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/37",
-      "number": 37,
-      "title": "Plan: evolve the current UI into the Hermes Deals north-star dashboard"
-    },
-    {
-      "closed_at": "2026-12-23T21:49:10Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/39",
-      "number": 39,
-      "title": "Plan: complete trusted retailer booklet pipelines"
-    },
-    {
-      "closed_at": "2026-12-23T21:43:54Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/56",
-      "number": 56,
-      "title": "P1 ALDI Nord A3.1: deterministic offer-to-page parity ledger"
-    },
-    {
-      "closed_at": "2026-12-23T21:43:49Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/165",
-      "number": 165,
-      "title": "P1 ALDI Nord: automate weekly source discovery, shadow replay and controlled canary"
-    },
-    {
-      "closed_at": "2026-12-23T21:49:05Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/289",
-      "number": 289,
-      "title": "Tracker: Netto 5659 booklet pipeline — production readiness"
-    },
-    {
-      "closed_at": "2026-12-23T20:45:59Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/305",
-      "number": 305,
-      "title": "P1 Netto: correct geometry group ownership against independent 100-cell review"
-    },
-    {
-      "closed_at": "2026-12-23T21:49:13Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/319",
-      "number": 319,
-      "title": "Plan: server-driven Hermes Deals Web migration, performance and hardening"
-    },
-    {
-      "closed_at": "2026-12-23T17:01:36Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/321",
-      "number": 321,
-      "title": "P1 Netto: recover pre-existing missing normal prices on member-price cards"
-    },
-    {
-      "closed_at": "2026-12-23T22:30:07Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/384",
-      "number": 384,
-      "title": "[P1/Public] Replace persistent public-repo self-hosted audit runners with safer RPi5 execution model"
-    },
-    {
-      "closed_at": "2026-12-23T21:45:06Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/385",
-      "number": 385,
-      "title": "[P2/Public] Audit and prune stale non-main branches after public cutover"
-    },
-    {
-      "closed_at": "2026-12-23T22:30:10Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/386",
-      "number": 386,
-      "title": "Roadmap: complete Hermes Deals public-repository hardening"
-    },
-    {
-      "closed_at": "2026-12-23T21:43:52Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/682",
-      "number": 682,
-      "title": "P1 ALDI: establish new immutable weekly baseline after irrecoverable legacy evidence"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:39Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/699",
-      "number": 699,
-      "title": "P1 Kaufland Dortmund-Aplerbeck 1503: trusted multi-period weekly pipeline roadmap"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:42Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/702",
-      "number": 702,
-      "title": "P1 Kaufland K3: deterministic structured HTML parser with promo/XTRA separation"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:44Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/703",
-      "number": 703,
-      "title": "P1 Kaufland K4: complete source-offer accounting, Review routing and provenance"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:46Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/704",
-      "number": 704,
-      "title": "P1 Kaufland K5: prove article identity scope and deterministic duplicate suppression"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:49Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/705",
-      "number": 705,
-      "title": "P1 Kaufland K6: build difficult-price and overlapping-validity semantic regression corpus"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:51Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/706",
-      "number": 706,
-      "title": "P1 Kaufland K7: prove two real campaign transitions, semantic NO_OP and replay"
-    },
-    {
-      "closed_at": "2026-12-23T21:42:54Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/707",
-      "number": 707,
-      "title": "P1 Kaufland K8: prepare exact reviewed production persistence canary"
-    },
-    {
-      "closed_at": "2026-12-23T21:36:39Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/708",
-      "number": 708,
-      "title": "P1 Kaufland K9: integrate trusted multi-period offers into weekly family UI"
-    },
-    {
-      "closed_at": "2026-12-23T21:36:42Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/709",
-      "number": 709,
-      "title": "P1 Kaufland K10: prepare unattended monitoring, bounded retry and controlled activation"
-    },
-    {
-      "closed_at": "2026-12-23T20:57:19Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/952",
-      "number": 952,
-      "title": "Web M3: add first server-rendered Deals Jinja + HTMX slice"
-    },
-    {
-      "closed_at": "2026-12-23T20:50:04Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1069",
-      "number": 1069,
-      "title": "Plan: vienkārši veikalu kolektori → klikšķināmi oriģinālie bukleti; PDF ≤30 dienas"
+      "closed_at": "2026-12-24T10:12:00Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/34",
+      "number": 34,
+      "title": "P2 Product: add meal planning and recipe suggestions from trusted deals"
     }
   ],
-  "previous_day_progress_units": 70,
+  "previous_day_progress_units": 160,
   "project": "Hermes Deals",
   "repository": "rozkalnsandris/hermes-deals",
   "schema_version": 2,
