@@ -195,6 +195,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 
 /* Recipes / planner. */
 .recipe-picture { background: var(--surface-raised); }
+.recipe-picture.has-photo { background: #fff; }
 .recipe-meta { color: var(--muted); }
 .recipe-copy > small, .recipe-copy small { color: var(--muted); }
 .cost-tag { background: var(--green-soft); color: var(--green-bright); }
