@@ -75,6 +75,30 @@ def _explicit_verified_empty(snapshot: SourceSnapshot | None, day: date) -> bool
     )
 
 
+# Recorded by the Netto HTML collector when the source checked out but its
+# campaign window does not cover today (campaign gap between weekly
+# periods). A known, honest outcome: not a collector failure, and not a
+# successful import either.
+_NO_CURRENT_CAMPAIGN = "no_current_campaign"
+
+
+def _no_current_campaign_window(
+    snapshot: SourceSnapshot | None,
+) -> tuple[date, date] | None:
+    if snapshot is None or snapshot.success is True:
+        return None
+    hits = snapshot.keyword_hits or {}
+    if hits.get("outcome") != _NO_CURRENT_CAMPAIGN:
+        return None
+    try:
+        return (
+            date.fromisoformat(str(hits["valid_from"])),
+            date.fromisoformat(str(hits["valid_until"])),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _status(
     state: str,
     title: str,
@@ -160,12 +184,15 @@ def build_sync_status(db: Session, *, now: datetime | None = None) -> dict[str, 
     A chain is a problem when its latest canonical attempt failed, or when no
     attempt has happened within the chain's own cadence. The headline time is
     the latest *successful* collection across chains — never a failed attempt.
+    A recorded no-current-campaign outcome (campaign gap) is neither: the
+    chain stays ok and the outcome is reported as a note, not a warning.
     """
 
     moment = now or datetime.now(_TIMEZONE)
     moment = _aware(moment)
     chains: list[dict[str, Any]] = []
     problems: list[str] = []
+    notes: list[str] = []
     latest_success: datetime | None = None
     for retailer, name in _SYNC_CHAINS:
         snapshots = _sync_scope_snapshots(db, retailer)
@@ -176,8 +203,18 @@ def build_sync_status(db: Session, *, now: datetime | None = None) -> dict[str, 
         ):
             latest_success = success.collected_at
         problem = None
+        note = None
+        no_campaign = _no_current_campaign_window(attempt)
         if attempt is None:
             problem = "nav reģistrētu pārbaužu"
+        elif no_campaign is not None:
+            max_age = _SYNC_MAX_ATTEMPT_AGE.get(retailer, _SYNC_DEFAULT_MAX_ATTEMPT_AGE)
+            if _aware(attempt.collected_at) < moment - max_age:
+                problem = "pārbaude nav notikusi pārāk ilgi"
+            elif no_campaign[0] > moment.astimezone(_TIMEZONE).date():
+                note = f"nav aktīvas akcijas; nākamā kampaņa no {no_campaign[0]:%d.%m.}"
+            else:
+                note = f"nav aktīvas akcijas; pēdējā kampaņa beidzās {no_campaign[1]:%d.%m.}"
         elif attempt.success is not True:
             problem = "pēdējā pārbaude neizdevās"
         else:
@@ -186,12 +223,15 @@ def build_sync_status(db: Session, *, now: datetime | None = None) -> dict[str, 
                 problem = "pārbaude nav notikusi pārāk ilgi"
         if problem:
             problems.append(f"{name}: {problem}")
+        if note:
+            notes.append(f"{name}: {note}")
         chains.append(
             {
                 "id": retailer,
                 "name": name,
                 "ok": problem is None,
                 "problem": problem,
+                "note": note,
                 "attempt_label": _sync_time_label(attempt.collected_at if attempt else None, moment),
                 "success_label": _sync_time_label(success.collected_at if success else None, moment),
             }
@@ -211,6 +251,7 @@ def build_sync_status(db: Session, *, now: datetime | None = None) -> dict[str, 
             else "Pēdējo reizi: nav zināms"
         ),
         "detail": "; ".join(problems) if problems else None,
+        "note": "; ".join(notes) if notes else None,
         "chains": chains,
     }
 
@@ -261,6 +302,7 @@ def build_current_deals_status(
     if (
         latest_attempt is not None
         and latest_attempt.success is not True
+        and _no_current_campaign_window(latest_attempt) is None
         and (
             latest_success is None
             or _aware(latest_attempt.collected_at) > _aware(latest_success.collected_at)

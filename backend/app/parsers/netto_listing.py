@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 import re
 from urllib.parse import parse_qs, urlparse
@@ -26,6 +26,21 @@ class ListingResult:
     offers: list[OfferCandidate]
     rejected: list[dict[str, str]]
     card_count: int
+
+
+class NoCurrentCampaignError(ValueError):
+    """The listing parsed, but its campaign window does not cover today.
+
+    An expected calendar outcome (the gap between Netto weekly periods),
+    not a source or parser failure. It stays a ValueError so fail-closed
+    callers keep working; the HTML collector maps it to a recorded
+    no-current-campaign outcome instead of a failed snapshot.
+    """
+
+    def __init__(self, valid_from: date, valid_until: date) -> None:
+        super().__init__("Netto stale or distant campaign")
+        self.valid_from = valid_from
+        self.valid_until = valid_until
 
 
 def norm(value: str) -> str:
@@ -98,7 +113,7 @@ def parse_listing(html: bytes, context: NettoParserContext) -> ListingResult:
     window = validity(one(region, ".offer__period").get_text(" ", strip=True))
     today = context.collected_at.astimezone(ZoneInfo("Europe/Berlin")).date()
     if window[1] < today or (window[0] - today).days > 7:
-        raise ValueError("Netto stale or distant campaign")
+        raise NoCurrentCampaignError(window[0], window[1])
     cards = region.select(".js-store-product-tile")
     if not cards:
         raise ValueError("Netto empty listing")

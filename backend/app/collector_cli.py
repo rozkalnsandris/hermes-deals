@@ -59,11 +59,20 @@ def _probe(args: argparse.Namespace) -> int:
 
 
 def _collect_netto(min_offers: int) -> int:
-    from app.netto_html_collector import collect_html
+    from app.netto_html_collector import NettoNoCurrentCampaign, collect_html
 
     source = _source_by_name("netto")
     with SessionLocal() as db:
-        result = collect_html(db, source, get_settings().raw_snapshot_dir, min_offers)
+        try:
+            result = collect_html(db, source, get_settings().raw_snapshot_dir, min_offers)
+        except NettoNoCurrentCampaign as outcome:
+            print(
+                f"[collect] netto no current campaign "
+                f"window={outcome.valid_from}..{outcome.valid_until} "
+                f"snapshot={outcome.snapshot_id}; nothing collected",
+                flush=True,
+            )
+            return 0
     print(
         f"[collect] netto html saved={result.saved} offers={result.offers} "
         f"cards={result.cards} rejected={result.rejected} snapshot={result.snapshot_id}",
