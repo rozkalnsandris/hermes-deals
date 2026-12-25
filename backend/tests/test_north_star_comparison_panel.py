@@ -109,7 +109,7 @@ def data(monkeypatch):
 
 
 def _offer(db, chain, store, offer_id, name, package, price,
-           unit_price=None, unit_label=None):
+           unit_price=None, unit_label=None, valid_until=None):
     snapshot = SourceSnapshot(
         id=uuid.uuid4(),
         source_chain=chain,
@@ -134,7 +134,7 @@ def _offer(db, chain, store, offer_id, name, package, price,
             unit_price_eur=Decimal(unit_price) if unit_price else None,
             unit_label=unit_label,
             valid_from=date(2026, 12, 21),
-            valid_until=date(2026, 12, 26),
+            valid_until=valid_until or date(2026, 12, 26),
             collected_at=datetime(2026, 12, 24, 7, 0, tzinfo=timezone.utc),
             source_url="https://example.invalid/test",
             parser_version="test",
@@ -410,3 +410,24 @@ def test_comparison_panel_hidden_without_families(data):
     page = client.get("/ui/home/?view=overview&date=2026-12-24")
     assert page.status_code == 200, page.text
     assert "comparison-panel" not in page.text
+
+
+def test_single_store_note_names_last_comparable_day(data):
+    db, client = data
+    _offer(db, "aldi_nord", None, "67720000005", "Kulturheidelbeeren",
+           "300-g-Schale", "3.99", unit_price="13.30", unit_label="kg",
+           valid_until=date(2026, 12, 26))
+    _offer(db, "netto", "5659", "43047:2026-12-21:2026-12-24",
+           "Heidelbeeren", "125 g Schale", "1.69",
+           valid_until=date(2026, 12, 24))
+    apply_spec(db, SPEC)
+
+    day_after = date(2026, 12, 25)
+    context = build_live_context(db, "test-family", day_after, view="overview")
+    family = context["family_comparisons"][0]["families"][0]
+    assert family["comparable"] is False
+    assert family["last_comparable_label"] == "24.12.2026"
+
+    page = client.get("/ui/home/?view=overview&date=2026-12-25")
+    assert page.status_code == 200, page.text
+    assert "Salīdzinājums bija pieejams līdz 24.12.2026" in page.text
