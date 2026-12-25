@@ -1202,6 +1202,7 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         branch_options[key] = {"chain": chain, "store_id": store_id, "name": dict(STORES).get(chain, chain), "enabled": False}
     basket_lines = []
     shopping_rows, total, unknown = [], D(0), 0
+    badge_stats = {"passed": 0, "insufficient_history": 0, "blocked": 0}
     buckets = {key: {"id": key, "name": name, "total": D(0), "coverage": 0} for key, name in STORES}
     required = sum(not item["checked"] for item in state["shopping"])
     intelligence = {}
@@ -1230,7 +1231,29 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                 status_label = f"Akcija beigās {row.valid_until.strftime('%d.%m.')}"
             elif not quote["is_current"] and row.valid_from is not None and row.valid_from > day:
                 status_label = f"Akcija no {row.valid_from.strftime('%d.%m.')}"
-        shopping_rows.append({**item, "offer_id": quote["id"] if quote else None, "offer_name": quote["name"] if quote else None, "purchase_note": f"{quantity} iepak. · {quote['name']} ({quote['package']})" if measured else "", "package": quantity_label(item["amount"], item["unit"]) if item.get("meal_week") else quote["package"] if quote else "Brīvs ieraksts",
+        # #1314: the row badge reuses the #1312 quote fields and the
+        # same § 11 PAngV gate as the personal-offers panel. Meal-plan
+        # rows are needs with a recalculated price, not a chosen pack,
+        # so they never carry a badge. Savings and the struck reference
+        # are row totals (per package x quantity); the % is per package.
+        badge = {"retailer_id": quote["retailer_id"] if quote else None,
+                 "discount": None, "source_discount": None,
+                 "reference_label": None, "savings_label": money(None),
+                 "badge_gate": None}
+        if quote is not None and not item.get("meal_week") and quote["is_current"]:
+            _apply_badge_gate(db, row, quote, badge_stats)
+            badge["discount"] = quote["discount"]
+            badge["source_discount"] = quote["source_discount"]
+            badge["badge_gate"] = quote["badge_gate"]
+            if quote["savings"] is not None:
+                badge["savings_label"] = money(quote["savings"] * quantity)
+            if quote["regular_price"] is not None:
+                badge["reference_label"] = money(quote["regular_price"] * quantity)
+            elif quantity == 1:
+                # UVP reference (display-only): its label is per
+                # package, so it is only honest next to a 1-pack total.
+                badge["reference_label"] = quote["reference_label"]
+        shopping_rows.append({**item, **badge, "offer_id": quote["id"] if quote else None, "offer_name": quote["name"] if quote else None, "purchase_note": f"{quantity} iepak. · {quote['name']} ({quote['package']})" if measured else "", "package": quantity_label(item["amount"], item["unit"]) if item.get("meal_week") else quote["package"] if quote else "Brīvs ieraksts",
                               "retailer": quote["retailer"] if quote else "Cena nav zināma", "conditional_price_used": bool(quote and quote["conditional_price_used"]),
                               "price_label": money(amount * quantity) if amount is not None else "—", "status_label": status_label, "alternative_label": alternatives.get(item["item_id"])})
         if item["checked"]:
@@ -1428,11 +1451,19 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         booklet = _booklet_page_context(
             db, day, booklet_page, booklet_retailer, quote_for, favorite_latest
         )
+    if any(badge_stats.values()):
+        logger.info("shopping list badge gate %s: %s", day, badge_stats)
+    # #1314: only the overview panel reorders - unchecked first,
+    # checked sink to the bottom (stable within each group). The
+    # List view keeps storage order; counts are identical either way.
+    display_rows = shopping_rows
+    if view == "overview":
+        display_rows = sorted(shopping_rows, key=lambda r: bool(r["checked"]))
     return {**meals, "ingredient_choices": list(INGREDIENTS.values()), "demo": False, "base_path": "/ui/home", "view": view, "state_version": version,
             "selected_date": day.isoformat(), "pricing_day_label": f"{pricing_day:%d.%m.%Y}" if pricing_day != day else None, "week_label": f"{day.isocalendar().week}. nedēļa ({start:%d.%m.} – {start + timedelta(days=6):%d.%m.%Y})",
             "prev_date": (day - timedelta(days=7)).isoformat(), "next_date": (day + timedelta(days=7)).isoformat(),
             "booklet": booklet, "booklet_retailers": BOOKLET_RETAILERS, "settings": state["settings"], "personal_offers": personal_offers, "panel_deals": panel_deals, "offers": offers, "favorites": favorites, "retailers": [{"id": key, "name": name} for key, name in STORES],
-            "shopping": {"rows": shopping_rows, "count": len(shopping_rows), "checked_count": sum(item["checked"] for item in shopping_rows),
+            "shopping": {"rows": display_rows, "count": len(shopping_rows), "checked_count": sum(item["checked"] for item in shopping_rows),
                          "total_label": money(None if required and unknown == required else total), "unknown_count": unknown, "required": required},
             "ranked_stores": ranked, "best_store": best_single, "two_store_plan": pair, "pair_status": pair_status, "preferred_retailers": preferred, "branch_options": [branch_options[key] for key in sorted(branch_options)],
             "binding_choices": [item for item in shopping_rows if not item["checked"] and not item.get("meal_week")], "selected_product": selected, "overview_history": overview_history, "history_product_id": str(history_product.id) if history_product else None, "has_offers": bool(total_count), "available_count": total_count,
