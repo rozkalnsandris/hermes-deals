@@ -22,6 +22,15 @@ from app.runtime import app as runtime_app
 DAY = date(2026, 10, 1)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_family_panel_cache():
+    from app.north_star_live_data import _clear_family_panel_cache
+
+    _clear_family_panel_cache()
+    yield
+    _clear_family_panel_cache()
+
+
 @pytest.fixture
 def data(monkeypatch):
     monkeypatch.setenv("HERMES_HOUSEHOLD_UI_ENABLED", "1")
