@@ -2289,6 +2289,11 @@ def test_dark_shell_and_sync_footer_render(data):
     # the sync time is unknown, never invent a green "Sinhronizēts".
     assert "sync-note sync-unknown" in page.text
     assert "Pēdējo reizi: nav zināms" in page.text
+    # The booklet fast path runs no unrelated queries; the route fills the
+    # sync status in, so the booklet shell shows the same footer.
+    booklet_page = client.get("/ui/home/?view=booklets&date=2026-10-01")
+    assert booklet_page.status_code == 200, booklet_page.text
+    assert "sync-note" in booklet_page.text
     css = client.get("/ui/home/static/dark.css")
     assert css.status_code == 200
     assert "--bg: #0b0f16" in css.text

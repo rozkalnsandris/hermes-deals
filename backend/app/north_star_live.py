@@ -29,6 +29,7 @@ from app.meal_service import BY_ID
 from app.edeka_verified_booklets import read_verified_edeka_image
 from app.kaufland_verified_booklets import read_verified_kaufland_image
 from app.lidl_verified_booklets import read_verified_lidl_image
+from app.current_deals_state import build_sync_status
 from app.north_star_live_data import BOOKLET_RETAILERS, NAV, build_live_context
 
 BASE_PATH = "/ui/home"
@@ -370,6 +371,13 @@ def home(request: Request, db: Session = Depends(get_db)):
         context["ingredient_context"] = ingredient_context if view == "deals" else None
         return render(request, context, status=503)
     context_done = perf_counter()
+    if "sync_status" not in context:
+        # The booklet fast path deliberately runs no unrelated queries, so the
+        # shell sync status (#1310) is filled in here for every rendered view.
+        try:
+            context["sync_status"] = build_sync_status(db)
+        except SQLAlchemyError:
+            db.rollback()
     context.update(_date_navigation(params, day, view))
     context.update(_return_navigation(params, day, view))
     context["ingredient_context"] = ingredient_context if view == "deals" else None

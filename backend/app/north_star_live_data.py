@@ -817,7 +817,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
             "next_date": (day + timedelta(days=7)).isoformat(),
             "booklet": booklet, "booklet_retailers": BOOKLET_RETAILERS,
             "selected_product": None, "has_offers": bool(booklet["offers"]),
-            "sync_status": build_sync_status(db),
+            # No sync_status here: booklet navigation must not run unrelated
+            # queries (test_north_star_booklet_fast_path). The route fills it in.
             "notice": "", "read_error": False,
         }
 
