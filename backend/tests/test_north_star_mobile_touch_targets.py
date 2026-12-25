@@ -21,7 +21,7 @@ def test_mobile_primary_touch_targets_are_at_least_44px_at_412_and_320() -> None
     assert ".offer-add { width: 44px; min-height: 44px; }" in mobile
     assert ".offer-favorite .icon-button { min-width: 44px; min-height: 44px; }" in mobile
     assert ".shopping-row .check-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }" in mobile
-    assert ".shopping-row .remove-button { min-width: 44px; min-height: 44px; }" in mobile
+    assert ".shopping-row .row-menu-button { min-width: 44px; min-height: 44px; }" in mobile
 
     # The 320px override must not shrink the week controls again.
     assert ".week-picker .week-arrow { width: 44px; height: 44px; }" in narrow
@@ -42,7 +42,11 @@ def test_touch_targets_keep_focus_names_and_single_server_post_forms() -> None:
 
     assert 'aria-label="{% if p.favorite %}Noņemt no favorītiem{% else %}Saglabāt favorītos{% endif %}: {{ p.name }}"' in components
     assert 'aria-label="Pievienot sarakstam: {{ p.name }}"' in components
-    assert 'aria-label="{% if row.checked %}Atzīmēt kā nenopirktu{% else %}Atzīmēt kā nopirktu{% endif %}: {{ row.name }}"' in components
+    # #1314: the check control is a native checkbox with a fixed name;
+    # the state lives in the checked attribute, never in the label
+    # (a changing aria-label on a toggle control contradicts MDN/APG).
+    assert 'type="checkbox" class="check-button" data-check-submit' in components
+    assert 'aria-label="Nopirkts: {{ row.name }}"' in components
     assert 'aria-label="Noņemt no saraksta: {{ row.name }}"' in components
     assert 'aria-label="Iepriekšējā nedēļa"' in index
     assert 'aria-label="Nākamā nedēļa"' in index

@@ -487,5 +487,13 @@
     if (event.shiftKey && (document.activeElement === first || document.activeElement === container)) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && (document.activeElement === last || document.activeElement === container)) { event.preventDefault(); first.focus(); }
   });
+  // Shopping-row checkboxes are native inputs inside ordinary POST
+  // forms: a change submits the form (the same 303 round-trip the old
+  // toggle button made). Delegated on document, so rows swapped in by
+  // HTMX need no rebinding.
+  document.addEventListener('change', event => {
+    const box = event.target.closest('[data-check-submit]');
+    if (box && box.form) box.form.submit();
+  });
   initialize();
 })();
