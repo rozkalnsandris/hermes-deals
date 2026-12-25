@@ -1342,8 +1342,7 @@ def weekly_overview_endpoint(
                 source_chain=row.source_chain,
                 state=row.state,
                 total_offers=row.total_offers,
-                already_active=row.already_active,
-                starts_by_day=list(row.starts_by_day),
+                active_by_day=list(row.active_by_day),
                 next_start=row.next_start,
                 last_collected_at=row.last_collected_at,
             )

@@ -477,8 +477,7 @@ class WeeklyRetailerOut(BaseModel):
     source_chain: str
     state: str
     total_offers: int
-    already_active: int
-    starts_by_day: list[int]
+    active_by_day: list[int]
     next_start: date | None
     last_collected_at: datetime | None
 
