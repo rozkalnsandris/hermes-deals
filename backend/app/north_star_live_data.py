@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from urllib.parse import urlsplit
 from uuid import UUID
 from time import monotonic
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
@@ -68,7 +69,7 @@ def valid_window(start, end, day):
     return bool(start and end and start <= day <= end)
 
 
-def _aldi_payload_uvp_value(row):
+def _payload_uvp_value(source_chain, payload):
     """The strike value ALDI's own payload labels "UVP", if present.
 
     Rows collected before the parser fix carry that value in
@@ -76,11 +77,9 @@ def _aldi_payload_uvp_value(row):
     the read path can recognise the stored regular price as the UVP
     reference it actually is (see _labelled_uvp in the ALDI parser).
     """
-    if row.source_chain != "aldi_nord":
+    if source_chain != "aldi_nord":
         return None
-    # Catalogue projections (CurrentDealOut) carry no payload; the
-    # demotion then simply does not apply on that surface.
-    payload = getattr(row, "raw_payload", None) or {}
+    payload = payload or {}
     strikes = []
     current = payload.get("currentPrice")
     if isinstance(current, dict):
@@ -107,6 +106,13 @@ def _aldi_payload_uvp_value(row):
             except (InvalidOperation, ValueError, TypeError):
                 continue
     return None
+
+
+def _aldi_payload_uvp_value(row):
+    # Catalogue projections (CurrentDealOut) carry no payload; the
+    # demotion then simply does not apply on that surface.
+    return _payload_uvp_value(
+        row.source_chain, getattr(row, "raw_payload", None))
 
 
 def offer_view(row, day, *, favorite_id=None, eligibility=None):
@@ -810,7 +816,7 @@ def _ideas_label(count):
     return f"{count} idejas no šīs nedēļas piedāvājumiem"
 
 
-def store_scores(db, day, *, weekly_rows=None):
+def store_scores(db, day, *, weekly_rows=None, latest_rows=None):
     """Template-ready store score cards for the overview (#1311).
 
     Always one card per family chain in STORES order. Points exist
@@ -825,21 +831,45 @@ def store_scores(db, day, *, weekly_rows=None):
         _family_views(db, day))
     if weekly_rows is None:
         weekly_rows = _weekly_overview_rows(db, day)
+    if latest_rows is None:
+        latest_rows = _panel_latest_light_rows(db, day)
     week_by_chain = {row["chain"]: row for row in weekly_rows}
     offers_today = {chain: 0 for chain, _name in STORES}
     savings_total = {chain: D(0) for chain, _name in STORES}
     savings_count = {chain: 0 for chain, _name in STORES}
     last_campaign_end: dict[str, date] = {}
     next_campaign_start: dict[str, date] = {}
-    for row in _panel_latest_rows(db, day):
+    # The ALDI UVP demotion is the only savings input that needs a
+    # raw payload; fetch payloads for just those candidate rows
+    # instead of parsing every row's JSON (#1327).
+    payload_by_id = {}
+    demotion_ids = [
+        row.id for row in latest_rows
+        if row.source_chain == "aldi_nord"
+        and _savings_possible(row, day)
+        and not (
+            row.reference_price_kind == "uvp"
+            and row.reference_price_eur is not None
+        )
+    ]
+    if demotion_ids:
+        payload_by_id = dict(
+            db.execute(
+                select(
+                    OfferCandidateRecord.id,
+                    OfferCandidateRecord.raw_payload,
+                ).where(OfferCandidateRecord.id.in_(demotion_ids))
+            ).all()
+        )
+    for row in latest_rows:
         chain = row.source_chain
         if chain not in offers_today:
             continue
-        quote = offer_view(row, day)
-        if quote["is_current"]:
+        if _light_is_current(row, day):
             offers_today[chain] += 1
-            if quote["savings"] is not None:
-                savings_total[chain] += quote["savings"]
+            savings = _light_savings(row, day, payload_by_id.get(row.id))
+            if savings is not None:
+                savings_total[chain] += savings
                 savings_count[chain] += 1
         if row.valid_until is not None and row.valid_until < day:
             if row.valid_until > last_campaign_end.get(chain, date.min):
@@ -1449,32 +1479,104 @@ def _apply_badge_gate(db, row, quote, stats):
     return quote
 
 
-def _panel_latest_rows(db, day):
-    """Freshest fixed-package ORM row per offer identity for the
-    panel scan. Ranked in Python on purpose: the DISTINCT ON form
-    (_latest_identity_stmt) is silently ignored by SQLite, which
-    would resurrect stale rows in tests and any non-Postgres run."""
+class _LatestRow(NamedTuple):
+    """Scalar projection of one offer identity's freshest row.
+
+    The overview's panel and score scans only ever read these
+    columns. Loading full ORM rows (raw_payload JSON included) for
+    the whole 45-day window — twice per request — cost ~5.7 s of
+    the 12 s overview (#1327); consumers that genuinely need full
+    rows load them by id for the few surviving candidates.
+    """
+
+    id: UUID
+    source_chain: str
+    source_store_external_id: str | None
+    source_offer_id: str
+    collected_at: datetime
+    valid_from: date | None
+    valid_until: date | None
+    price_eur: Decimal | None
+    regular_price_eur: Decimal | None
+    app_price_eur: Decimal | None
+    app_valid_from: date | None
+    app_valid_until: date | None
+    requires_app: bool
+    coupon_required: bool
+    reference_price_eur: Decimal | None
+    reference_price_kind: str | None
+
+
+def _panel_latest_light_rows(db, day):
+    """Freshest fixed-package row per offer identity for the panel
+    and store-score scans, as scalar _LatestRow tuples.
+
+    The latest-per-identity pick is a GROUP BY max(collected_at)
+    join instead of the DISTINCT ON form (_latest_identity_stmt),
+    which SQLite silently ignores. The join may over-fetch rows
+    that share another identity's max stamp (the store id is not
+    part of the join), so the final pick repeats the exact
+    (collected_at, str(id)) stamp comparison in Python — the
+    chosen rows are the same ones the old full ORM scan chose.
+    """
     start = datetime.combine(
         day - timedelta(days=45), time.min, tzinfo=ZoneInfo("Europe/Berlin"),
     ).astimezone(timezone.utc)
-    stmt = select(OfferCandidateRecord).where(
-        OfferCandidateRecord.source_offer_id.is_not(None),
-        OfferCandidateRecord.source_offer_id != "",
+    record = OfferCandidateRecord
+    window = (
+        record.source_offer_id.is_not(None),
+        record.source_offer_id != "",
         or_(
-            OfferCandidateRecord.pricing_mode.is_(None),
-            OfferCandidateRecord.pricing_mode == "fixed_package",
+            record.pricing_mode.is_(None),
+            record.pricing_mode == "fixed_package",
         ),
-        OfferCandidateRecord.collected_at >= start,
-        OfferCandidateRecord.collected_at < history_cutoff(day),
+        record.collected_at >= start,
+        record.collected_at < history_cutoff(day),
     )
+    max_stamp = (
+        select(
+            record.source_chain,
+            record.source_store_external_id,
+            record.source_offer_id,
+            func.max(record.collected_at).label("max_collected_at"),
+        )
+        .where(*window)
+        .group_by(
+            record.source_chain,
+            record.source_store_external_id,
+            record.source_offer_id,
+        )
+        .subquery()
+    )
+    stmt = (
+        select(
+            record.id, record.source_chain,
+            record.source_store_external_id, record.source_offer_id,
+            record.collected_at, record.valid_from, record.valid_until,
+            record.price_eur, record.regular_price_eur,
+            record.app_price_eur, record.app_valid_from,
+            record.app_valid_until, record.requires_app,
+            record.coupon_required, record.reference_price_eur,
+            record.reference_price_kind,
+        )
+        .where(*window)
+        .join(
+            max_stamp,
+            (record.source_chain == max_stamp.c.source_chain)
+            & (record.source_offer_id == max_stamp.c.source_offer_id)
+            & (record.collected_at == max_stamp.c.max_collected_at),
+        )
+    )
+
     def stamp(row):
         value = row.collected_at
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
         return (value, str(row.id))
 
-    best: dict[tuple, OfferCandidateRecord] = {}
-    for row in db.scalars(stmt):
+    best: dict[tuple, _LatestRow] = {}
+    for values in db.execute(stmt):
+        row = _LatestRow(*values)
         key = (
             row.source_chain,
             row.source_store_external_id,
@@ -1483,11 +1585,66 @@ def _panel_latest_rows(db, day):
         current = best.get(key)
         if current is None or stamp(row) > stamp(current):
             best[key] = row
-    return best.values()
+    return list(best.values())
+
+
+def _light_is_current(row, day):
+    """offer_view()["is_current"] for a fixed-package panel row.
+
+    The panel window bound (collected_at < history_cutoff(day))
+    already guarantees offer_view's "known" term, and price_eur is
+    NOT NULL in the schema, so currency reduces to the base or app
+    validity window covering the day (the app window requires an
+    app price, exactly as in offer_view).
+    """
+    return bool(
+        valid_window(row.valid_from, row.valid_until, day)
+        or (
+            row.app_price_eur is not None
+            and valid_window(row.app_valid_from, row.app_valid_until, day)
+        )
+    )
+
+
+def _savings_possible(row, day):
+    """True when offer_view could return a savings for this row:
+    base-current, condition-free, and a regular price above the
+    price. The ALDI payload UVP demotion is deliberately not part
+    of this test — it can only remove a savings, never create one.
+    """
+    return bool(
+        valid_window(row.valid_from, row.valid_until, day)
+        and not row.requires_app
+        and not row.coupon_required
+        and row.regular_price_eur is not None
+        and row.price_eur is not None
+        and row.regular_price_eur > row.price_eur
+    )
+
+
+def _light_savings(row, day, payload):
+    """offer_view()["savings"] for a fixed-package panel row, or
+    None, computed from scalars plus the row's raw payload (only
+    the ALDI UVP demotion needs the payload). Mirrors offer_view's
+    reference-price logic exactly, including the labelled-UVP
+    branch where the regular price stays in the math.
+    """
+    if not _savings_possible(row, day):
+        return None
+    regular = row.regular_price_eur
+    labelled_uvp = (
+        row.reference_price_kind == "uvp"
+        and row.reference_price_eur is not None
+    )
+    if not labelled_uvp and _payload_uvp_value(
+        row.source_chain, payload
+    ) == regular:
+        return None
+    return regular - row.price_eur
 
 
 def _panel_deals(db, day, personal_offers, rows_by_id, quote_for,
-                 favorite_latest):
+                 favorite_latest, latest_rows=None):
     """Overview panel rows (#1312): tier 1 personal choices first,
     then a guarded savings fill up to six rows."""
     stats = {"passed": 0, "insufficient_history": 0, "blocked": 0}
@@ -1513,9 +1670,30 @@ def _panel_deals(db, day, personal_offers, rows_by_id, quote_for,
         panel.append(entry)
     slots = _PANEL_ROW_LIMIT - len(panel)
     if slots > 0:
+        if latest_rows is None:
+            latest_rows = _panel_latest_light_rows(db, day)
+        # Tier 2 only ever keeps rows whose quote carries a savings,
+        # so full ORM rows are loaded for just the scalar superset
+        # that could produce one (#1327); every other latest row is
+        # settled by the same checks offer_view would apply.
+        candidate_ids = {
+            row.id for row in latest_rows
+            if str(row.id) not in seen_ids and _savings_possible(row, day)
+        }
+        orm_rows = {}
+        if candidate_ids:
+            orm_rows = {
+                row.id: row
+                for row in db.scalars(
+                    select(OfferCandidateRecord).where(
+                        OfferCandidateRecord.id.in_(candidate_ids)
+                    )
+                )
+            }
         candidates = []
-        for row in _panel_latest_rows(db, day):
-            if str(row.id) in seen_ids:
+        for light in latest_rows:
+            row = orm_rows.get(light.id)
+            if row is None:
                 continue
             if _panel_exclusion(row) is not None:
                 continue
@@ -1646,7 +1824,11 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
         entry["priority"] = min(entry["priority"], priority)
     personal_offers = sorted(personal.values(), key=lambda row: (row["priority"], row["name"].casefold(), row["id"]))
     panel_deals = []
+    overview_latest_rows = None
     if view == "overview":
+        # One shared scalar scan feeds both the offers panel and
+        # the store scores (#1327).
+        overview_latest_rows = _panel_latest_light_rows(db, day)
         personal_ids = [quote["id"] for quote in personal_offers[:_PANEL_ROW_LIMIT]]
         rows_by_id = {}
         if personal_ids:
@@ -1656,7 +1838,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
                     OfferCandidateRecord.id.in_([UUID(value) for value in personal_ids])))
             }
         panel_deals = _panel_deals(
-            db, day, personal_offers, rows_by_id, quote_for, favorite_latest)
+            db, day, personal_offers, rows_by_id, quote_for, favorite_latest,
+            latest_rows=overview_latest_rows)
     preferred = state.get("preferred_retailers", [key for key, _ in STORES])
     excluded_branches = set(state.get("excluded_branches", []))
     branch_options = {}
@@ -1944,7 +2127,8 @@ def build_live_context(db: Session, household_id: str, day: date, *, view="overv
     weekly_rows = (
         _weekly_overview_rows(db, day) if view == "overview" else [])
     store_data = (
-        store_scores(db, day, weekly_rows=weekly_rows)
+        store_scores(db, day, weekly_rows=weekly_rows,
+                     latest_rows=overview_latest_rows)
         if view == "overview" else None
     )
     banner = (
