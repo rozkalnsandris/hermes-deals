@@ -314,7 +314,35 @@ def _last_comparable_day(db, family_id, day):
     return None
 
 
+_FAMILY_PANEL_CACHE: dict = {}
+_FAMILY_PANEL_TTL_SECONDS = 120.0
+
+
+def _clear_family_panel_cache() -> None:
+    _FAMILY_PANEL_CACHE.clear()
+
+
 def _family_comparison_rows(db, day):
+    """Comparison panel rows, cached per day for two minutes.
+
+    A cold build walks every family with its own queries (~0.25 s);
+    the panel only changes when a collector or the family refresh
+    writes new offers, so a short TTL is invisible in practice and
+    the cache warmer keeps the panel on the fast path.
+    """
+    from time import monotonic
+
+    cached = _FAMILY_PANEL_CACHE.get(day)
+    if cached is not None and monotonic() - cached[0] < (
+        _FAMILY_PANEL_TTL_SECONDS
+    ):
+        return cached[1]
+    rows = _family_comparison_rows_build(db, day)
+    _FAMILY_PANEL_CACHE[day] = (monotonic(), rows)
+    return rows
+
+
+def _family_comparison_rows_build(db, day):
     """Template-ready comparison families, grouped by category.
 
     Families are grouped so the household can browse by product
