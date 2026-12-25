@@ -98,7 +98,7 @@ def test_real_pages_never_fall_back_to_demo(data, view):
     assert "SAGLABĀTIE DATI" in response.text
     assert "DEMONSTRĀCIJAS DATI" not in response.text
     assert "2,46 € / porcija" not in response.text
-    assert 'href="/ui/home/static/north-star.css?v=comparison-accordion-v1"' in response.text
+    assert 'href="/ui/home/static/north-star.css?v=product-compact-v1"' in response.text
     assert db.scalar(select(func.count()).select_from(HouseholdState)) == 0  # GET does not create state.
 
 
@@ -2273,3 +2273,26 @@ def test_product_dialog_explains_ingredient_button(data):
         f"/ui/home/?view=deals&date=2026-10-01&product={row.id}")
     assert page.status_code == 200, page.text
     assert "Vispirms izvēlies sastāvdaļu" in page.text
+    # Compact dialog: the recipe picker is collapsed, its submit stays
+    # disabled until an ingredient is chosen, and the long explanatory
+    # paragraphs are gone from the working screen.
+    assert "disabled data-ingredient-submit" in page.text
+    assert "data-ingredient-select" in page.text
+    assert "Nepārprotams iepakojuma daudzums" not in page.text
+    assert "Apstiprināts vienāds produkts un salīdzināmi" not in page.text
+    assert "Trūkstošās dienas netiek aizpildītas" not in page.text
+    assert "Tā paša avota prece, filiāle" not in page.text
+
+
+def test_product_dialog_history_uses_compact_observation_rows(data):
+    db, client, _engine = data
+    row = offer(db, name="Piens testam", sku="milk-history-rows")
+    page = client.get(
+        f"/ui/home/?view=deals&date=2026-10-01&product={row.id}")
+    assert page.status_code == 200, page.text
+    assert 'class="observation-row"' in page.text
+    assert "Iepakojums / nosacījumi" not in page.text
+    # Single-series chart: the series name is not duplicated in a legend,
+    # and the axis no longer carries a bare EUR label between the values.
+    assert 'class="chart-legend"' not in page.text
+    assert "<span>EUR</span>" not in page.text

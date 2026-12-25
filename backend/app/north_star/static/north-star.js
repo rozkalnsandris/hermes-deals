@@ -404,11 +404,21 @@
     reader.dataset.bookletReady = 'true';
     navigate(page, false);
   }
+  function initializeIngredientForms() {
+    document.querySelectorAll('[data-ingredient-select]').forEach(select => {
+      const button = select.closest('form')?.querySelector('[data-ingredient-submit]');
+      if (!button) return;
+      const sync = () => { button.disabled = !select.value; };
+      select.addEventListener('change', sync);
+      sync();
+    });
+  }
   function initialize(swapped = false) {
     document.body.classList.remove('sidebar-open');
     opener = null;
     const state = syncOverlayState();
     initializeBookletSwipe();
+    initializeIngredientForms();
     const detail = dialog();
     const urgentMessage = document.querySelector('[data-notice-focus], [data-error-focus]');
     document.body.classList.toggle('dialog-open', state.detailOpen);

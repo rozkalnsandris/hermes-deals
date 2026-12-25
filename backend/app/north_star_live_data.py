@@ -152,8 +152,8 @@ def history_view(details):
         aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
         return aware.astimezone(ZoneInfo("Europe/Berlin"))
     rows = sorted((r for r in details.observations if r.comparison_price_eur is not None), key=lambda r: r.collected_at)
-    maximum = max((r.comparison_price_eur for r in rows), default=D(1)) * D("1.15")
-    maximum = max(maximum, D(1))
+    observed_maximum = max((r.comparison_price_eur for r in rows), default=D(1))
+    maximum = max(observed_maximum * D("1.15"), D(1))
     first = rows[0].collected_at if rows else None
     span = max(1, (rows[-1].collected_at - first).total_seconds()) if rows else 1
     observations, points = [], []
@@ -161,13 +161,13 @@ def history_view(details):
         x = (row.collected_at - first).total_seconds() / span * 600
         y = 160 - float(row.comparison_price_eur / maximum) * 140
         points.append(f"{x:.1f},{y:.1f}")
-        observations.append({"date": local_stamp(row.collected_at).strftime("%d.%m.%Y %H:%M") + " (Berlīne)", "price_label": money(row.comparison_price_eur),
+        observations.append({"date": local_stamp(row.collected_at).strftime("%d.%m.%Y %H:%M"), "price_label": money(row.comparison_price_eur),
                              "package": row.package_text_raw, "source_url": safe_url(row.source_url),
                              "valid_label": f"{row.valid_from}–{row.valid_until}", "requires_app": row.requires_app, "coupon_required": row.coupon_required})
     labels = [local_stamp(rows[0].collected_at).strftime("%d.%m.%Y"), local_stamp(rows[-1].collected_at).strftime("%d.%m.%Y")] if rows else []
     return {"series": [{"name": rows[-1].product_name_raw, "color": "#32895d", "points": " ".join(points),
                          "price_label": money(rows[-1].comparison_price_eur), "observations": observations}] if rows else [],
-            "labels": labels, "max_label": money(maximum), "min_label": "0 €", "basis": details.history_basis,
+            "labels": labels, "max_label": money(observed_maximum), "min_label": "0 €", "basis": details.history_basis,
             "truncated": details.history_truncated, "summary": summary}
 
 

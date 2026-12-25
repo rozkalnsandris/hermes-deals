@@ -348,5 +348,12 @@
     "line": 80,
     "commit": "7aeae276c90207967abd880865cd852329d28411",
     "reason": "series_key is a SHA-256 hash of public product-series fields computed at runtime; not a credential."
+  },
+  {
+    "rule_id": "generic-api-key",
+    "file": "backend/app/price_history_archive.py",
+    "line": 80,
+    "commit": "8935a6cb66793eb567ec8a4101f02d0291fcb409",
+    "reason": "Keyword argument series_key=series_key passes a variable holding the SHA-256 price-series identifier; no credential literal in the code."
   }
 ]

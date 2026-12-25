@@ -30,3 +30,27 @@
 
 .suggestion-tag{display:inline-block;background:#e7f2e7;color:var(--green-dark);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:550}
 .comparison-group{border-bottom:1px solid var(--line)}.comparison-group:last-of-type{border-bottom:0}.comparison-category{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:6px 2px;font-size:11px;font-weight:650;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);cursor:pointer;list-style:none}.comparison-category::-webkit-details-marker{display:none}.comparison-category::after{content:'\203A';font-size:16px;transform:rotate(90deg);transition:transform .15s}.comparison-group[open ] .comparison-category::after{transform:rotate(-90deg)}.comparison-count{letter-spacing:0;text-transform:none;font-weight:500}.comparison-family h4{font-size:13px;font-weight:550;margin-bottom:8px}.comparison-brand{font-weight:650;color:var(--green-dark)}.comparison-single{font-size:11px;margin-bottom:10px}
+
+/* Product dialog compact (2026-12-25): less text, shorter panel, phone-first */
+.product-dialog .detail-section{padding:14px 0}
+.product-dialog .detail-section>h3{margin-bottom:4px}
+.compact-hint{margin:2px 0 8px!important}
+.detail-collapsible>summary{cursor:pointer;font-size:16px;font-weight:600;min-height:44px;display:flex;align-items:center;list-style:none}
+.detail-collapsible>summary::-webkit-details-marker{display:none}
+.detail-collapsible>summary::after{content:'\203A';margin-left:auto;font-size:20px;color:var(--muted);transform:rotate(90deg)}
+.detail-collapsible[open ]>summary::after{transform:rotate(-90deg)}
+.detail-collapsible .meal-plan-form{margin-top:8px}
+.button:disabled{opacity:.45;cursor:not-allowed}
+.history-summary{padding:10px 12px;margin:10px 0;gap:4px}
+.history-range{margin:0;font-size:13px}
+.lowest-badge{display:inline-block;background:var(--green);color:#fff;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:650;white-space:nowrap}
+.product-dialog .price-chart.large{height:170px}
+.observation-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.observation-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px 12px;flex-wrap:wrap;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:12px;background:#fff}
+.observation-main{display:flex;align-items:baseline;gap:9px;min-width:0}
+.observation-main strong{font-size:15px;color:var(--green-dark);white-space:nowrap}
+.observation-main span{color:var(--muted);white-space:nowrap}
+.observation-meta{color:var(--muted);font-size:11px}
+.history-data{margin-top:12px}
+.history-data summary{min-height:44px;display:flex;align-items:center}
+@media(max-width:760px){.observation-row{flex-direction:column;gap:2px}.observation-meta{text-align:left}}
