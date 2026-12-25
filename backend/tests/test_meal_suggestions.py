@@ -287,3 +287,24 @@ def test_ingredient_picker_shows_only_bindable_matches(db):
     assert full["total_count"] >= 6
     _AUTO_BIND_CACHE.clear()
 
+
+
+def test_gap_day_prices_recipes_from_latest_data_day(db):
+    from datetime import date as _date
+
+    _offer(db, "aldi_nord", "g1", "Lachsfiletportion", "300 g", "4.79")
+    _offer(db, "aldi_nord", "g2", "Speisekartoffeln", "5 kg", "3.33")
+    _offer(db, "aldi_nord", "g3", "Feldsalat", "150 g", "0.95")
+    _offer(db, "aldi_nord", "g4", "Rapsöl", "750 ml", "1.69")
+    gap = build_live_context(db, "test-family", _date(2026, 12, 27), view="recipes")
+    salmon = next(r for r in gap["recipes"] if r["id"] == "salmon_potatoes")
+    # 27.12 has no valid offers; pricing falls back to 26.12, the last
+    # day of the seeded validity window, and says so on the card.
+    assert salmon["price_coverage"] == "4/4"
+    assert gap["pricing_day_label"] == "26.12.2026"
+    assert "26.12.2026" in salmon["pricing_note"]
+    # A day before any data never falls forward to future offers.
+    early = build_live_context(db, "test-family", _date(2026, 12, 20), view="recipes")
+    salmon = next(r for r in early["recipes"] if r["id"] == "salmon_potatoes")
+    assert salmon["price_coverage"] == "0/4"
+    assert early["pricing_day_label"] is None

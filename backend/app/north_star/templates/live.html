@@ -20,7 +20,7 @@
 </div></div>
 {% else %}
 <section class="panel">
-{% if view == 'deals' and ingredient_context %}<div class="notice ingredient-context"><div><strong>Izvēlies produktu sastāvdaļai {{ ingredient_context.ingredient_name }}</strong><p>Recepte: {{ ingredient_context.recipe_name }}. Produkts tiks piesaistīts tikai pēc tava apstiprinājuma.</p></div><a class="text-link" href="{{ ingredient_context.recipe_href }}">Atgriezties receptē</a></div>{% endif %}
+{% if view == 'deals' and ingredient_context %}<div class="notice ingredient-context"><div><strong>Izvēlies produktu sastāvdaļai {{ ingredient_context.ingredient_name }}</strong><p>Recepte: {{ ingredient_context.recipe_name }}. Produkts tiks piesaistīts tikai pēc tava apstiprinājuma.</p>{% if pricing_day_label %}<p>Izvēlētajai dienai piedāvājumu nav — rādīti {{ pricing_day_label }} piedāvājumi.</p>{% endif %}</div><a class="text-link" href="{{ ingredient_context.recipe_href }}">Atgriezties receptē</a></div>{% endif %}
 {% if view != 'favorites' %}
 <form method="get" class="filters">
   <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="date" value="{{ selected_date }}">{% if ingredient_context and view == 'deals' %}<input type="hidden" name="recipe_id" value="{{ ingredient_context.recipe_id }}"><input type="hidden" name="ingredient_id" value="{{ ingredient_context.ingredient_id }}">{% endif %}
