@@ -126,6 +126,6 @@ def test_north_star_trap_rules_are_gone() -> None:
 
 
 def test_asset_versions_bumped_for_changed_layers() -> None:
-    assert "north-star.css?v=mobile-layout-v2" in INDEX
+    assert "north-star.css?v=anchor-scroll-v1" in INDEX
     assert "modern.css?v=mobile-layout-v16" in INDEX
     assert "dark.css?v=dark-shell-v7" in INDEX

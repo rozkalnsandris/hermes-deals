@@ -56,3 +56,4 @@
 .history-data{margin-top:12px}
 .history-data summary{min-height:44px;display:flex;align-items:center}
 @media(max-width:760px){.observation-row{flex-direction:column;gap:2px}.observation-meta{text-align:left}}
+[id^="recipe-"],[id^="ingredient-"]{scroll-margin-top:84px}
