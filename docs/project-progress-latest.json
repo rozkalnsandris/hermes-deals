@@ -560,90 +560,73 @@
       "weight_units": 30
     }
   ],
-  "completed_issue_count": 327,
+  "completed_issue_count": 336,
   "completed_weighted_gate_count": 67,
-  "generated_at": "2026-12-25T12:09:21.338597Z",
-  "generated_at_local": "2026-12-25T13:09:21.338597+01:00",
+  "generated_at": "2026-12-26T11:38:43.939716Z",
+  "generated_at_local": "2026-12-26T12:38:43.939716+01:00",
   "overall_completed_units": 1000,
   "overall_percent_tenths": 1000,
-  "previous_day": "2026-12-24",
-  "previous_day_completed_gate_count": 5,
-  "previous_day_completed_gates": [
-    {
-      "category_id": "comparison",
-      "closed_at": "2026-12-24T09:34:43Z",
-      "id": "comparison-api-ui",
-      "issue": 30,
-      "label": "Best-price API and family-facing UI",
-      "units": 30
-    },
-    {
-      "category_id": "comparison",
-      "closed_at": "2026-12-24T09:34:40Z",
-      "id": "comparison-canaries",
-      "issue": 29,
-      "label": "Audited comparison-family identity canaries",
-      "units": 30
-    },
-    {
-      "category_id": "meal-planning",
-      "closed_at": "2026-12-24T10:12:00Z",
-      "id": "meal-planning-complete",
-      "issue": 34,
-      "label": "Recipe and meal suggestions integrated with the shopping list",
-      "units": 30
-    },
-    {
-      "category_id": "shopping-list",
-      "closed_at": "2026-12-24T09:58:34Z",
-      "id": "shopping-list-complete",
-      "issue": 33,
-      "label": "Persistent family list and explainable basket allocation",
-      "units": 40
-    },
-    {
-      "category_id": "weekly-overview",
-      "closed_at": "2026-12-24T09:45:20Z",
-      "id": "weekly-complete",
-      "issue": 31,
-      "label": "Trustworthy all-retailer weekly overview",
-      "units": 30
-    }
-  ],
-  "previous_day_completed_issue_count": 5,
+  "previous_day": "2026-12-25",
+  "previous_day_completed_gate_count": 0,
+  "previous_day_completed_gates": [],
+  "previous_day_completed_issue_count": 9,
   "previous_day_completed_issues": [
     {
-      "closed_at": "2026-12-24T09:34:40Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/29",
-      "number": 29,
-      "title": "P1 Data: expand canonical identity graph with audited comparison-family canaries"
+      "closed_at": "2026-12-25T13:18:15Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1310",
+      "number": 1310,
+      "title": "Mockup rebuild 1/7: app shell + dark design system"
     },
     {
-      "closed_at": "2026-12-24T09:34:43Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/30",
-      "number": 30,
-      "title": "P1 Product: expose comparison-family best-price API and UI"
+      "closed_at": "2026-12-25T16:39:03Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1311",
+      "number": 1311,
+      "title": "Mockup rebuild 2/7: winner banner + store score cards"
     },
     {
-      "closed_at": "2026-12-24T09:45:20Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/31",
-      "number": 31,
-      "title": "P1 UI: complete weekly special-period overview for all retailers"
+      "closed_at": "2026-12-25T15:33:03Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1312",
+      "number": 1312,
+      "title": "Mockup rebuild 3/7: personal offers table"
     },
     {
-      "closed_at": "2026-12-24T09:58:34Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/33",
-      "number": 33,
-      "title": "P2 Product: finish persistent shopping list and basket optimization"
+      "closed_at": "2026-12-25T17:24:55Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1313",
+      "number": 1313,
+      "title": "Mockup rebuild 4/7: meal ideas panel"
     },
     {
-      "closed_at": "2026-12-24T10:12:00Z",
-      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/34",
-      "number": 34,
-      "title": "P2 Product: add meal planning and recipe suggestions from trusted deals"
+      "closed_at": "2026-12-25T16:03:55Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1314",
+      "number": 1314,
+      "title": "Mockup rebuild 5/7: shopping list panel"
+    },
+    {
+      "closed_at": "2026-12-25T18:14:51Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1315",
+      "number": 1315,
+      "title": "Mockup rebuild 6/7: price development chart"
+    },
+    {
+      "closed_at": "2026-12-25T18:52:30Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1316",
+      "number": 1316,
+      "title": "Mockup rebuild 7/7: mobile layout of the dashboard"
+    },
+    {
+      "closed_at": "2026-12-25T18:52:50Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1317",
+      "number": 1317,
+      "title": "Epic: rebuild the Pārskats dashboard to the original mockup"
+    },
+    {
+      "closed_at": "2026-12-25T19:27:26Z",
+      "html_url": "https://github.com/rozkalnsandris/hermes-deals/issues/1327",
+      "number": 1327,
+      "title": "Overview lapa lēna: 12–14 s TTFB — _panel_latest_rows pilns ORM skans divreiz katrā pieprasījumā"
     }
   ],
-  "previous_day_progress_units": 160,
+  "previous_day_progress_units": 0,
   "project": "Hermes Deals",
   "repository": "rozkalnsandris/hermes-deals",
   "schema_version": 2,
