@@ -33,4 +33,10 @@ def test_fragment_targets_have_scroll_margin():
 
 def test_asset_tokens_bumped():
     assert "north-star.css?v=anchor-scroll-v1" in INDEX
-    assert "north-star.js?v=anchor-scroll-v1" in INDEX
+    assert "north-star.js?v=anchor-scroll-v2" in INDEX
+
+def test_fragment_scroll_also_runs_after_settle():
+    # htmx scrolls the swap target to the top during its settle
+    # phase; the fragment scroll has to run after that to stick.
+    assert "htmx:afterSettle" in JS
+    assert "requestAnimationFrame" in JS
