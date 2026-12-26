@@ -477,6 +477,14 @@
   document.addEventListener('htmx:afterSwap', event => {
     if (event.detail.target.id === 'home-content') initialize(true);
   });
+  // htmx's own scrollIntoViewOnBoost scrolls the swap target to the
+  // top during the settle phase, after afterSwap — so the fragment
+  // scroll must wait for afterSettle (plus one frame) to stick.
+  document.addEventListener('htmx:afterSettle', event => {
+    if (event.detail.target.id === 'home-content') {
+      requestAnimationFrame(() => scrollToUrlFragment());
+    }
+  });
   // A failed incremental GET falls back to the ordinary document/error page.
   // POST forms are deliberately not boosted, so writes are never retried here.
   function documentFallback(event) {
