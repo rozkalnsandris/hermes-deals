@@ -413,6 +413,20 @@
       sync();
     });
   }
+  // Boosted (htmx) navigation never performs the browser's native
+  // fragment jump: the target element does not exist until the swap
+  // lands, and htmx does not scroll to it afterwards. Do it here so
+  // links like "Skatit recepti" (...#recipe-<id>) and the ingredient
+  // return links (...#ingredient-<recipe>-<ingredient>) land on
+  // their card instead of the top of the list.
+  function scrollToUrlFragment() {
+    if (!location.hash || dialog()) return;
+    let id;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+    if (!id) return;
+    document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  }
+
   function initialize(swapped = false) {
     document.body.classList.remove('sidebar-open');
     opener = null;
@@ -431,6 +445,7 @@
       dialogReturn = null;
       dialogScrollY = null;
     }
+    scrollToUrlFragment();
   }
   document.addEventListener('error', event => {
     if (event.target.matches?.('.product-picture img')) event.target.remove();
