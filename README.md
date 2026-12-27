@@ -44,7 +44,7 @@ identities, and turns the result into a practical shopping UI for the household.
 
 **Overall:** **100.0%** `████████████████████` — weighted project completion
 
-**Weighted roadmap progress during 25.12.2026:** **+0.0 percentage points** **(100.0% → 100.0%)**
+**Weighted roadmap progress during 26.12.2026:** **+0.0 percentage points** **(100.0% → 100.0%)**
 
 **Store catalogues**
 - **Netto:** **100.0%** `██████████`
@@ -54,19 +54,11 @@ identities, and turns the result into a practical shopping UI for the household.
 
 **Weighted roadmap gates:** **67/67 complete** · **0 during the previous day**
 
-**Development activity:** **Issues fixed:** **336 total** · **9 during the previous day** (25.12.2026)
-
-<details>
-<summary>Show 9 issues fixed on 25.12.2026</summary>
-
-[#1310](https://github.com/rozkalnsandris/hermes-deals/issues/1310) · [#1311](https://github.com/rozkalnsandris/hermes-deals/issues/1311) · [#1312](https://github.com/rozkalnsandris/hermes-deals/issues/1312) · [#1313](https://github.com/rozkalnsandris/hermes-deals/issues/1313) · [#1314](https://github.com/rozkalnsandris/hermes-deals/issues/1314) · [#1315](https://github.com/rozkalnsandris/hermes-deals/issues/1315) · [#1316](https://github.com/rozkalnsandris/hermes-deals/issues/1316) · [#1317](https://github.com/rozkalnsandris/hermes-deals/issues/1317)
-[#1327](https://github.com/rozkalnsandris/hermes-deals/issues/1327)
-
-</details>
+**Development activity:** **Issues fixed:** **336 total** · **0 during the previous day** (26.12.2026)
 
 _Issue activity is informative; only completed weighted roadmap gates move project completion._
 
-_Last updated automatically: 26.12.2026 12:38 Europe/Berlin. [Measurement V2 rules](docs/PROJECT_PROGRESS.md)._
+_Last updated automatically: 27.12.2026 12:45 Europe/Berlin. [Measurement V2 rules](docs/PROJECT_PROGRESS.md)._
 <!-- project-progress:end -->
 
 ## Retailer control centers
