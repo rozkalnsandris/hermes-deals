@@ -6,7 +6,11 @@
 # one installed, install it under the production raw dir, update the
 # registered manifest SHA in the API env file, recreate the API and
 # verify the booklet at the origin. Any verification failure rolls the
-# changed retailers back to the previously installed captures.
+# changed retailers back to the previously installed captures. A
+# capture failure for one retailer (e.g. its next edition is not
+# published yet) does NOT roll back the others: that retailer keeps its
+# installed edition, the rest proceed, and the run exits non-zero so
+# the partial failure stays visible.
 #
 # Idempotent: re-running while the installed editions are current is a
 # no-op (same validity window and identical page hashes => skip).
@@ -159,18 +163,26 @@ rollback() {
     log "rollback complete"
 }
 
-FAILED=0
-install_retailer lidl tools/lidl_family_booklet_capture.py backend || FAILED=1
-install_retailer edeka tools/edeka_patzer_booklet_capture.py "" || FAILED=1
-install_retailer kaufland tools/kaufland_aplerbeck_booklet_capture.py "" || FAILED=1
+# Capture failures are per-retailer: each booklet is installed and
+# verified independently, so one retailer's unavailable source must not
+# roll back the other retailers' freshly captured editions. Observed
+# 2026-12-27: EDEKA redirected the prospekte page to the market page
+# until the 28.12 edition was published, and the all-or-nothing
+# rollback also reverted Lidl's valid new edition.
+CAPTURE_FAILED_LIST=()
+install_retailer lidl tools/lidl_family_booklet_capture.py backend || CAPTURE_FAILED_LIST+=(lidl)
+install_retailer edeka tools/edeka_patzer_booklet_capture.py "" || CAPTURE_FAILED_LIST+=(edeka)
+install_retailer kaufland tools/kaufland_aplerbeck_booklet_capture.py "" || CAPTURE_FAILED_LIST+=(kaufland)
 
-if [ "$FAILED" = 1 ]; then
-    [ ${#CHANGED_LIST[@]} -gt 0 ] && rollback || true
-    log "FAILED"
-    exit 1
+if [ ${#CAPTURE_FAILED_LIST[@]} -gt 0 ]; then
+    log "capture failed for: ${CAPTURE_FAILED_LIST[*]} (installed editions kept; continuing with the rest)"
 fi
 
 if [ ${#CHANGED_LIST[@]} -eq 0 ]; then
+    if [ ${#CAPTURE_FAILED_LIST[@]} -gt 0 ]; then
+        log "FAILED (no editions changed)"
+        exit 1
+    fi
     log "nothing to do: all editions current"
     exit 0
 fi
@@ -193,4 +205,8 @@ fi
 
 # Prune capture evidence older than 35 days.
 find "$CAPTURES" -maxdepth 1 -type d -mtime +35 -exec rm -rf {} + 2>/dev/null || true
+if [ ${#CAPTURE_FAILED_LIST[@]} -gt 0 ]; then
+    log "PARTIAL: refreshed ${CHANGED_LIST[*]}; capture failed for ${CAPTURE_FAILED_LIST[*]}"
+    exit 1
+fi
 log "done: refreshed ${CHANGED_LIST[*]}"

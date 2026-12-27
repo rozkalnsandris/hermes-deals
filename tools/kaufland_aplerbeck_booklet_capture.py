@@ -36,7 +36,14 @@ MAX_IMAGE = 6 * 1024 * 1024
 MAX_TOTAL = 100 * 1024 * 1024
 MAX_MANIFEST = 256 * 1024
 MAX_PAGES = 200
-MAX_WINDOW_DAYS = 7
+# A normal Kaufland week spans 7 calendar days, but holiday editions
+# legitimately run longer: the 2026 Christmas/New Year flyer D53-P is
+# published with startDate 2026-12-25 and endDate 2027-01-02 (9 calendar
+# days), which the previous 7-day cap rejected as "Unproven" and failed
+# the 2026-12-27 booklet refresh. The bound stays a plausibility guard
+# against absurd windows; the publisher title window must still agree
+# with these dates (checked in _verify_api).
+MAX_WINDOW_DAYS = 13
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 HEADER = {"User-Agent": "HermesDeals-Kaufland-first-party-capture/1",
           "Accept-Language": "de-DE,de;q=0.9"}
