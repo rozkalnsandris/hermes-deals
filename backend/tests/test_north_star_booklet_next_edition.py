@@ -268,3 +268,101 @@ def test_next_netto_booklet_start_from_verified_publication(tmp_path, monkeypatc
     assert ready["state"] == "ready"
     assert ready["page_count"] == 2
     assert ready["valid_label"] == LABEL
+
+
+# --- ALDI Nord: the registry holds several publications, so the view picks
+# --- the earliest window that starts after the gap day.
+
+def _patch_aldi(monkeypatch, windows=((START, END),)):
+    calls = {"read": [], "window": 0}
+
+    def reader(day, page=1):
+        calls["read"].append(day)
+        for start, end in windows or ():
+            if start <= day <= end:
+                return _ready(f"{start:%d.%m.%Y}–{end:%d.%m.%Y}")
+        return None
+
+    def window_fn():
+        calls["window"] += 1
+        return windows
+
+    monkeypatch.setattr(live_data, "read_verified_aldi_booklet", reader)
+    monkeypatch.setattr(live_data, "verified_aldi_booklet_window", window_fn)
+    monkeypatch.setattr(
+        live_data, "build_aldi_nord_booklet",
+        lambda *args, **kwargs: {"state": "unavailable", "offers": [],
+                                 "message": "fallback builder"})
+    return calls
+
+
+def test_aldi_gap_day_shows_next_edition_with_its_own_dates(monkeypatch):
+    calls = _patch_aldi(monkeypatch)
+    context = _context(GAP, "aldi_nord")
+    assert context["state"] == "ready"
+    assert context["valid_label"] == LABEL
+    assert calls["read"] == [GAP, START]
+
+
+def test_aldi_covered_day_is_unchanged(monkeypatch):
+    calls = _patch_aldi(monkeypatch)
+    context = _context(date(2026, 12, 30), "aldi_nord")
+    assert context["state"] == "ready"
+    assert calls["read"] == [date(2026, 12, 30)]
+    assert calls["window"] == 0
+
+
+def test_aldi_gap_day_picks_the_upcoming_window(monkeypatch):
+    # An earlier edition that already ended must not shadow the next one.
+    calls = _patch_aldi(monkeypatch, windows=(
+        (date(2026, 12, 21), date(2026, 12, 26)), (START, END)))
+    context = _context(GAP, "aldi_nord")
+    assert context["state"] == "ready"
+    assert context["valid_label"] == LABEL
+    assert calls["read"] == [GAP, START]
+
+
+def test_aldi_without_registration_keeps_catalogue_fallback(monkeypatch):
+    calls = _patch_aldi(monkeypatch, windows=None)
+    context = _context(GAP, "aldi_nord")
+    assert context["state"] == "unavailable"
+    assert context["message"] == "fallback builder"
+    assert calls["read"] == [GAP]
+
+
+def test_aldi_day_after_edition_end_stays_with_builder(monkeypatch):
+    _patch_aldi(monkeypatch)
+    context = _context(date(2027, 1, 3), "aldi_nord")
+    assert context["state"] == "unavailable"
+    assert context["message"] == "fallback builder"
+
+
+def test_aldi_next_edition_horizon_boundary(monkeypatch):
+    _patch_aldi(monkeypatch)
+    # Exactly a week before the edition starts: still the next edition.
+    assert _context(date(2026, 12, 21), "aldi_nord")["state"] == "ready"
+    # Eight days before: too far to present as the coming edition.
+    assert _context(date(2026, 12, 20), "aldi_nord")["state"] == "unavailable"
+
+
+def test_aldi_failed_verification_is_never_overridden(monkeypatch):
+    # A registered edition that fails verification returns the fail-closed
+    # UNAVAILABLE state (not None); the gap-day resolution must not touch it.
+    monkeypatch.setattr(
+        live_data, "read_verified_aldi_booklet",
+        lambda day, page=1: {"state": "unavailable", "offers": [],
+                             "message": "cannot verify"})
+    calls = {"window": 0}
+
+    def window_fn():
+        calls["window"] += 1
+        return ((START, END),)
+
+    monkeypatch.setattr(live_data, "verified_aldi_booklet_window", window_fn)
+    monkeypatch.setattr(
+        live_data, "build_aldi_nord_booklet",
+        lambda *args, **kwargs: {"state": "unavailable", "offers": [],
+                                 "message": "fallback builder"})
+    context = _context(GAP, "aldi_nord")
+    assert context["message"] == "cannot verify"
+    assert calls["window"] == 0

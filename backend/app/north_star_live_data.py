@@ -37,7 +37,9 @@ from app.kaufland_verified_booklets import (
     read_verified_kaufland_booklet, verified_kaufland_booklet_window,
 )
 from app.kaufland_booklets import build_kaufland_booklet
-from app.aldi_verified_booklets import read_verified_aldi_booklet
+from app.aldi_verified_booklets import (
+    read_verified_aldi_booklet, verified_aldi_booklet_window,
+)
 from app.lidl_booklets import build_lidl_booklet
 from app.lidl_verified_booklets import (
     read_verified_lidl_booklet, verified_lidl_booklet_window,
@@ -389,6 +391,20 @@ def _next_verified_day(window, day):
     return None
 
 
+def _next_window_start(windows, day):
+    """Earliest edition start after a gap day within the horizon, or None.
+
+    For a registry holding several publications (ALDI), the first window
+    that starts after the day and within a week names the next edition.
+    """
+    if not windows:
+        return None
+    for start, _end in windows:
+        if day < start and (start - day).days <= _NEXT_BOOKLET_HORIZON_DAYS:
+            return start
+    return None
+
+
 def _booklet_page_context(db, day, page, retailer, quote_for, favorite_latest):
     names = dict(BOOKLET_RETAILERS)
     if retailer not in names:
@@ -411,6 +427,10 @@ def _booklet_page_context(db, day, page, retailer, quote_for, favorite_latest):
         # A promoted SHA-registered publication takes precedence over the
         # undated official catalogue; missing registration preserves fallback.
         verified = read_verified_aldi_booklet(day, page=page)
+        if verified is None:
+            next_day = _next_window_start(verified_aldi_booklet_window(), day)
+            if next_day is not None:
+                verified = read_verified_aldi_booklet(next_day, page=page)
         booklet = verified if verified is not None else build_aldi_nord_booklet(day)
     elif retailer == "edeka":
         verified = read_verified_edeka_booklet(day, page=page)

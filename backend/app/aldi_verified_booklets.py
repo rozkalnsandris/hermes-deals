@@ -129,6 +129,58 @@ def _registered_manifest(root, digest):
     return doc
 
 
+def _registered_publications(directory, digest, clock):
+    """Validated (start, end, viewer, pages) records of the registered manifest.
+
+    Raises on any integrity, freshness or publication defect; page reads map
+    that to the fail-closed UNAVAILABLE state, while the window lookup maps
+    it to no gap-day resolution at all.
+    """
+    manifest = _registered_manifest(directory, digest)
+    observed = datetime.fromisoformat(manifest["observed_at"].replace("Z", "+00:00"))
+    expires = datetime.fromisoformat(manifest["expires_at"].replace("Z", "+00:00"))
+    if (observed.tzinfo is None or expires.tzinfo is None
+            or clock.tzinfo is None or observed > clock
+            or expires <= clock or not timedelta(0) < expires - observed <= timedelta(days=30)):
+        raise ValueError("Unverified or expired raw publication evidence")
+    entries = manifest["publications"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 4:
+        raise ValueError("Invalid publication catalogue")
+    records = []
+    windows = []
+    for entry in entries:
+        start, end, viewer, pages = _publication(entry)
+        if any(not (end < earlier or start > later) for earlier, later in windows):
+            raise ValueError("Overlapping ALDI validity")
+        windows.append((start, end))
+        records.append((start, end, viewer, pages))
+    return records
+
+
+def verified_aldi_booklet_window(*, root=None, manifest_sha256=None, now=None):
+    """Validity windows of the registered publications, or None.
+
+    Unlike the single-edition retailers, the ALDI registry is a catalogue of
+    up to four publications, so this returns every validated window sorted
+    by start day. The booklet view uses it only to resolve a gap day to the
+    next edition's own start day; page reads still validate the manifest
+    against the day given, and any defect yields None here so the reader's
+    fail-closed UNAVAILABLE state is never overridden.
+    """
+    digest = (manifest_sha256 if manifest_sha256 is not None
+              else os.environ.get("ALDI_NORD_BOOKLET_MANIFEST_SHA256"))
+    if not digest:
+        return None
+    directory = (Path(root) if root is not None else
+                 get_settings().raw_snapshot_dir / "aldi-booklets")
+    try:
+        records = _registered_publications(
+            directory, digest, now or datetime.now(timezone.utc))
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return None
+    return tuple(sorted((start, end) for start, end, _viewer, _pages in records))
+
+
 def read_verified_aldi_booklet(day: date, page: int = 1, *, root=None,
                                manifest_sha256=None, now=None):
     """Return None ONLY if registration is absent, never for corrupt evidence."""
@@ -145,26 +197,10 @@ def read_verified_aldi_booklet(day: date, page: int = 1, *, root=None,
         "message": "Reģistrētā ALDI Nord bukleta avotu pašlaik nevar verificēt.",
     }
     try:
-        manifest = _registered_manifest(directory, digest)
-        observed = datetime.fromisoformat(manifest["observed_at"].replace("Z", "+00:00"))
-        expires = datetime.fromisoformat(manifest["expires_at"].replace("Z", "+00:00"))
-        clock = now or datetime.now(timezone.utc)
-        if (observed.tzinfo is None or expires.tzinfo is None
-                or clock.tzinfo is None or observed > clock
-                or expires <= clock or not timedelta(0) < expires - observed <= timedelta(days=30)):
-            raise ValueError("Unverified or expired raw publication evidence")
-        entries = manifest["publications"]
-        if not isinstance(entries, list) or not 1 <= len(entries) <= 4:
-            raise ValueError("Invalid publication catalogue")
-        selected = []
-        windows = []
-        for entry in entries:
-            start, end, viewer, pages = _publication(entry)
-            if any(not (end < earlier or start > later) for earlier, later in windows):
-                raise ValueError("Overlapping ALDI validity")
-            windows.append((start, end))
-            if start <= day <= end:
-                selected.append((start, end, viewer, pages))
+        records = _registered_publications(
+            directory, digest, now or datetime.now(timezone.utc))
+        selected = [record for record in records
+                    if record[0] <= day <= record[1]]
         if not selected:
             return None
         start, end, viewer, pages = selected[0]
