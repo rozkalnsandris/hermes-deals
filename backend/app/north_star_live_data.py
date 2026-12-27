@@ -27,15 +27,21 @@ from app.comparison_models import ComparisonFamily, ComparisonFamilyMember
 from app.weekly_overview_service import weekly_overview
 from app.models import OfferCandidateRecord, OfferProductLink
 from app.product_normalizer import normalize_offer_fields, package_display_label
-from app.netto_booklets import build_netto_booklet
+from app.netto_booklets import build_netto_booklet, next_netto_booklet_start
 from app.aldi_booklets import build_aldi_nord_booklet
 from app.edeka_booklets import build_edeka_booklet
-from app.edeka_verified_booklets import read_verified_edeka_booklet
-from app.kaufland_verified_booklets import read_verified_kaufland_booklet
+from app.edeka_verified_booklets import (
+    read_verified_edeka_booklet, verified_edeka_booklet_window,
+)
+from app.kaufland_verified_booklets import (
+    read_verified_kaufland_booklet, verified_kaufland_booklet_window,
+)
 from app.kaufland_booklets import build_kaufland_booklet
 from app.aldi_verified_booklets import read_verified_aldi_booklet
 from app.lidl_booklets import build_lidl_booklet
-from app.lidl_verified_booklets import read_verified_lidl_booklet
+from app.lidl_verified_booklets import (
+    read_verified_lidl_booklet, verified_lidl_booklet_window,
+)
 from app.price_intelligence import (
     build_offer_price_intelligence, summarize_price_history, _series_predicate,
     history_cutoff, list_price_history_series, observed_price,
@@ -363,14 +369,43 @@ def overview_price_panel(favorite_keys, latest, detail_for, day):
             "has_favorites": bool(favorite_keys)}
 
 
+# Weekly editions run Monday-Saturday for most retailers, so the Sunday
+# before a new edition is a gap day: no edition covers it, yet the next
+# edition is already installed. The booklet view resolves such a day to the
+# next edition's own start day and lets the reader validate against that
+# day; the booklet keeps its own validity label — dates are never stretched
+# to the requested day. Only a near next edition (within a week) qualifies;
+# a day with no installed edition at all stays honestly unavailable.
+_NEXT_BOOKLET_HORIZON_DAYS = 7
+
+
+def _next_verified_day(window, day):
+    """Edition start day to retry with for a gap day, or None."""
+    if window is None:
+        return None
+    start, _end = window
+    if day < start and (start - day).days <= _NEXT_BOOKLET_HORIZON_DAYS:
+        return start
+    return None
+
+
 def _booklet_page_context(db, day, page, retailer, quote_for, favorite_latest):
     names = dict(BOOKLET_RETAILERS)
     if retailer not in names:
         raise ValueError("Unsupported booklet retailer")
     if retailer == "netto":
         booklet = build_netto_booklet(db, day, page)
+        if booklet.get("state") in {"empty", "unavailable"}:
+            next_day = next_netto_booklet_start(
+                db, day, horizon_days=_NEXT_BOOKLET_HORIZON_DAYS)
+            if next_day is not None:
+                booklet = build_netto_booklet(db, next_day, page)
     elif retailer == "lidl":
         verified = read_verified_lidl_booklet(day, page=page)
+        if verified is None:
+            next_day = _next_verified_day(verified_lidl_booklet_window(), day)
+            if next_day is not None:
+                verified = read_verified_lidl_booklet(next_day, page=page)
         booklet = verified if verified is not None else build_lidl_booklet(db, day, page)
     elif retailer == "aldi_nord":
         # A promoted SHA-registered publication takes precedence over the
@@ -379,9 +414,17 @@ def _booklet_page_context(db, day, page, retailer, quote_for, favorite_latest):
         booklet = verified if verified is not None else build_aldi_nord_booklet(day)
     elif retailer == "edeka":
         verified = read_verified_edeka_booklet(day, page=page)
+        if verified is None:
+            next_day = _next_verified_day(verified_edeka_booklet_window(), day)
+            if next_day is not None:
+                verified = read_verified_edeka_booklet(next_day, page=page)
         booklet = verified if verified is not None else build_edeka_booklet(day)
     elif retailer == "kaufland":
         verified = read_verified_kaufland_booklet(day, page=page)
+        if verified is None:
+            next_day = _next_verified_day(verified_kaufland_booklet_window(), day)
+            if next_day is not None:
+                verified = read_verified_kaufland_booklet(next_day, page=page)
         booklet = verified if verified is not None else build_kaufland_booklet(day)
     else:
         # Never invent pages for a retailer without a verified page reader.
