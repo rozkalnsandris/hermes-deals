@@ -23,13 +23,19 @@ IMAGE_BASE = "https://imgproxy.leaflets.schwarz/"
 PROMOTION_ORIGINAL = "s3://leaflets/flyer_promotions/01a17c12-30f4-7598-8e9f-60efaead0abe/image_1457x2400_10-29-2026_10-43-26.jpg"
 # First registered capture (week 45) identity, retained for historical
 # fixtures. Live verification derives the flyer id, validity window and
-# page count from the registered capture itself; a weekly window spans
-# at most 7 days.
+# page count from the registered capture itself. A normal weekly window
+# spans 7 days, but holiday editions legitimately run up to two weeks
+# (the 2026 Christmas/New Year flyer D53-P: 2026-12-25 to 2027-01-02),
+# so the plausibility bound is 13 days — the same bound the capture
+# tool enforces (tools/kaufland_aplerbeck_booklet_capture.py). The two
+# must stay equal, otherwise a capture the tool accepts is installed
+# but never served (observed 2026-12-27: refresh verify failed and
+# rolled all three retailers back).
 FLYER_ID = "01a1831f-2f9c-7e3d-96ff-72c3cf783f80"
 START, END = date(2026, 11, 1), date(2026, 11, 7)
 COUNT = 69
 MAX_PAGES = 200
-MAX_WINDOW_DAYS = 7
+MAX_WINDOW_DAYS = 13
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 PROMOTION_PATH = re.compile(
     r"s3://leaflets/flyer_promotions/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
