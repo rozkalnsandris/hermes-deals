@@ -24,6 +24,12 @@ def test_booklet_navigation_skips_catalogue_basket_and_meal_projections(monkeypa
         return {"state": "unavailable", "offers": [], "message": "Testa buklets nav pieejams."}
 
     monkeypatch.setattr(live_data, f"build_{retailer}_booklet", booklet_reader)
+    if retailer == "netto":
+        # Next-edition discovery is part of the Netto booklet reader path;
+        # this fixture has no installed next edition.
+        monkeypatch.setattr(
+            live_data, "next_netto_booklet_start",
+            lambda db, selected_day, horizon_days=7: None)
 
     def unexpected(*args, **kwargs):
         raise AssertionError("Unrelated database/domain projection ran during booklet navigation")

@@ -198,6 +198,22 @@ def read_verified_edeka_booklet(day: date, page: int = 1, *, root=None,
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         return dict(UNAVAILABLE)
 
+def verified_edeka_booklet_window(*, root=None, manifest_sha256=None, now=None):
+    """Validity window of the registered edition, or None when unregistered.
+
+    The booklet view uses this only to resolve a gap day to the edition's own
+    start day; page reads still validate the manifest against the day given.
+    """
+    digest = _digest(manifest_sha256)
+    if not digest:
+        return None
+    try:
+        meta, _pages = _manifest(_root(root), digest,
+                                 now or datetime.now(timezone.utc), verify_all=True)
+        return _meta_window(meta)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return None
+
 
 def read_verified_edeka_image(number: int, quality: str, *, root=None,
                               manifest_sha256=None, now=None):

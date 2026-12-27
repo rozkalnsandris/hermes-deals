@@ -126,12 +126,13 @@ def _verified_html(path_value, digest, root):
     return content
 
 
-def _html_teaser_link(db, day, cutoff, page):
-    """Official link on its verified start day only; no inferred validity or pages.
+def _verified_html_publications(db, cutoff):
+    """Newest Netto HTML snapshot with its fully verified publications.
 
-    Successful HTML snapshots have already passed the selected-store cookie gate
-    in the collector. Replay the raw store bytes and verify manifest bindings here.
-    Historical pre-teaser-field manifests remain compatible.
+    Returns (root, snapshot, manifest, teaser_starts, publications), where
+    publications are (record, paths, start, end, high_size) tuples, or None
+    when no HTML snapshot exists. Raises on any identity or integrity
+    failure; callers fail closed.
     """
     snapshot = db.scalar(select(SourceSnapshot).where(
         SourceSnapshot.source_chain == "netto",
@@ -142,98 +143,112 @@ def _html_teaser_link(db, day, cutoff, page):
     ).order_by(SourceSnapshot.collected_at.desc(), SourceSnapshot.id.desc()).limit(1))
     if snapshot is None:
         return None
+    root = get_settings().raw_snapshot_dir.resolve()
+    manifest = _verified_json(snapshot.snapshot_path, snapshot.sha256, root)
+    if (manifest.get("strategy") != "netto_store_html_v1"
+            or manifest.get("snapshot_id") != str(snapshot.id)
+            or manifest.get("source_url") != snapshot.source_url
+            or manifest.get("scope") != snapshot.scope
+            or str(manifest.get("store_external_id")) != STORE
+            or _store_url_key(snapshot.source_url) != _store_url_key(
+                "https://www.netto-online.de/filialen/dortmund/rauschenbuschstr-1/5659"
+            )):
+        raise ValueError("Netto HTML snapshot identity mismatch")
+    entries = manifest.get("pages")
+    if not isinstance(entries, list):
+        raise ValueError("Missing HTML evidence pages")
+    stores = [entry for entry in entries if isinstance(entry, dict) and entry.get("role") == "store"]
+    if len(stores) != 1:
+        raise ValueError("Ambiguous HTML store evidence")
+    entry = stores[0]
+    for key in ("url", "final_url"):
+        if _store_url_key(entry[key]) != _store_url_key(snapshot.source_url):
+            raise ValueError("HTML store URL mismatch")
+    raw = _verified_html(entry["path"], entry["sha256"], root)
+    starts = _verified_teaser_starts(raw, entry["sha256"])
+    derived = {"state": "observed", "starts": {
+        slug: start.isoformat() for slug, start in starts.items()
+    }}
+    if ("booklet_teaser_evidence" in manifest
+            and manifest["booklet_teaser_evidence"] != derived):
+        raise ValueError("HTML teaser metadata does not match source")
+    # The active HTML collector can save only metadata with an explicit
+    # viewer HTML validity range AND a verified official publication JSON.
+    # Unrelated unverified source data must not become pages/offer identity.
+    records = manifest.get("booklet_publications", [])
+    if not isinstance(records, list) or len(records) > 4:
+        raise ValueError("Invalid Netto HTML publication metadata")
+    publications = []
+    seen = set()
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError("Invalid Netto HTML publication entry")
+        slug = record["slug"]
+        if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", slug):
+            raise ValueError("Invalid publication slug")
+        if slug in seen or slug not in starts:
+            raise ValueError("Unbound or duplicated Netto publication")
+        seen.add(slug)
+        viewer_url = f"https://wochenprospekt.netto-online.de/{slug}/?storeid={STORE}"
+        if record["prospect_url"] != viewer_url:
+            raise ValueError("Netto viewer URL mismatch")
+        viewer = _verified_html(record["prospect_path"], record["prospect_sha256"], root)
+        start, end, text = extract_prospect_validity(viewer)
+        teaser_start = starts[slug]
+        offset = (start - teaser_start).days
+        if (not 0 <= offset <= 6 or end < start
+                or end > teaser_start + timedelta(days=14)
+                or record["valid_from"] != start.isoformat()
+                or record["valid_until"] != end.isoformat()
+                or _validity_text_key(record["validity_text"]) != _validity_text_key(text)):
+            raise ValueError("Netto publication validity mismatch")
+        group = extract_netto_group_slug(viewer.decode("utf-8", errors="replace"))
+        if (not isinstance(group, str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", group)
+                or record["publication_api_url"] !=
+                f"https://api.publitas.com/v1/groups/{group}/publications/{slug}.json"):
+            raise ValueError("Netto publication API identity mismatch")
+        publication_path = Path(record["publication_path"]).resolve(strict=True)
+        if not publication_path.is_relative_to(root / "netto-html"):
+            raise ValueError("Netto publication JSON outside evidence root")
+        publication = _verified_json(
+            record["publication_path"], record["publication_sha256"], root
+        )
+        paths = validated_pages(publication)
+        # Trust the SHA-verified publication's declared image sizes only.
+        # An absent or malformed high-resolution size is not an asset URL.
+        sizes = publication.get("sizes")
+        high_size = None
+        if isinstance(sizes, dict):
+            for candidate in ("at2400", "at2000"):
+                dimensions = sizes.get(candidate)
+                if (isinstance(dimensions, dict)
+                        and all(type(dimensions.get(axis)) in (int, float)
+                                and 1 <= dimensions[axis] <= 10000
+                                for axis in ("width", "height"))):
+                    high_size = candidate
+                    break
+        publications.append((record, paths, start, end, high_size))
+    return root, snapshot, manifest, starts, publications
+
+
+def _html_teaser_link(db, day, cutoff, page):
+    """Official link on its verified start day only; no inferred validity or pages.
+
+    Successful HTML snapshots have already passed the selected-store cookie gate
+    in the collector. Replay the raw store bytes and verify manifest bindings here.
+    Historical pre-teaser-field manifests remain compatible.
+    """
     unavailable = {
         "state": "unavailable", "offers": [],
         "message": "Jaunākā Netto bukleta avota pārbaude neizdevās.",
     }
     try:
-        root = get_settings().raw_snapshot_dir.resolve()
-        manifest = _verified_json(snapshot.snapshot_path, snapshot.sha256, root)
-        if (manifest.get("strategy") != "netto_store_html_v1"
-                or manifest.get("snapshot_id") != str(snapshot.id)
-                or manifest.get("source_url") != snapshot.source_url
-                or manifest.get("scope") != snapshot.scope
-                or str(manifest.get("store_external_id")) != STORE
-                or _store_url_key(snapshot.source_url) != _store_url_key(
-                    "https://www.netto-online.de/filialen/dortmund/rauschenbuschstr-1/5659"
-                )):
-            raise ValueError("Netto HTML snapshot identity mismatch")
-        entries = manifest.get("pages")
-        if not isinstance(entries, list):
-            raise ValueError("Missing HTML evidence pages")
-        stores = [entry for entry in entries if isinstance(entry, dict) and entry.get("role") == "store"]
-        if len(stores) != 1:
-            raise ValueError("Ambiguous HTML store evidence")
-        entry = stores[0]
-        for key in ("url", "final_url"):
-            if _store_url_key(entry[key]) != _store_url_key(snapshot.source_url):
-                raise ValueError("HTML store URL mismatch")
-        raw = _verified_html(entry["path"], entry["sha256"], root)
-        starts = _verified_teaser_starts(raw, entry["sha256"])
-        derived = {"state": "observed", "starts": {
-            slug: start.isoformat() for slug, start in starts.items()
-        }}
-        if ("booklet_teaser_evidence" in manifest
-                and manifest["booklet_teaser_evidence"] != derived):
-            raise ValueError("HTML teaser metadata does not match source")
-        # The active HTML collector can save only metadata with an explicit
-        # viewer HTML validity range AND a verified official publication JSON.
-        # Unrelated unverified source data must not become pages/offer identity.
-        records = manifest.get("booklet_publications", [])
-        if not isinstance(records, list) or len(records) > 4:
-            raise ValueError("Invalid Netto HTML publication metadata")
-        selected = []
-        seen = set()
-        for record in records:
-            if not isinstance(record, dict):
-                raise ValueError("Invalid Netto HTML publication entry")
-            slug = record["slug"]
-            if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", slug):
-                raise ValueError("Invalid publication slug")
-            if slug in seen or slug not in starts:
-                raise ValueError("Unbound or duplicated Netto publication")
-            seen.add(slug)
-            viewer_url = f"https://wochenprospekt.netto-online.de/{slug}/?storeid={STORE}"
-            if record["prospect_url"] != viewer_url:
-                raise ValueError("Netto viewer URL mismatch")
-            viewer = _verified_html(record["prospect_path"], record["prospect_sha256"], root)
-            start, end, text = extract_prospect_validity(viewer)
-            teaser_start = starts[slug]
-            offset = (start - teaser_start).days
-            if (not 0 <= offset <= 6 or end < start
-                    or end > teaser_start + timedelta(days=14)
-                    or record["valid_from"] != start.isoformat()
-                    or record["valid_until"] != end.isoformat()
-                    or _validity_text_key(record["validity_text"]) != _validity_text_key(text)):
-                raise ValueError("Netto publication validity mismatch")
-            group = extract_netto_group_slug(viewer.decode("utf-8", errors="replace"))
-            if (not isinstance(group, str)
-                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", group)
-                    or record["publication_api_url"] !=
-                    f"https://api.publitas.com/v1/groups/{group}/publications/{slug}.json"):
-                raise ValueError("Netto publication API identity mismatch")
-            publication_path = Path(record["publication_path"]).resolve(strict=True)
-            if not publication_path.is_relative_to(root / "netto-html"):
-                raise ValueError("Netto publication JSON outside evidence root")
-            publication = _verified_json(
-                record["publication_path"], record["publication_sha256"], root
-            )
-            paths = validated_pages(publication)
-            # Trust the SHA-verified publication's declared image sizes only.
-            # An absent or malformed high-resolution size is not an asset URL.
-            sizes = publication.get("sizes")
-            high_size = None
-            if isinstance(sizes, dict):
-                for candidate in ("at2400", "at2000"):
-                    dimensions = sizes.get(candidate)
-                    if (isinstance(dimensions, dict)
-                            and all(type(dimensions.get(axis)) in (int, float)
-                                    and 1 <= dimensions[axis] <= 10000
-                                    for axis in ("width", "height"))):
-                        high_size = candidate
-                        break
-            if start <= day <= end:
-                selected.append((record, paths, start, end, high_size))
+        loaded = _verified_html_publications(db, cutoff)
+        if loaded is None:
+            return None
+        root, snapshot, manifest, starts, publications = loaded
+        selected = [item for item in publications if item[2] <= day <= item[3]]
         if len(selected) > 1:
             raise ValueError("Multiple Netto publications cover one day")
         if selected:
@@ -291,6 +306,54 @@ def _html_teaser_link(db, day, cutoff, page):
     except (OSError, ValueError, TypeError, KeyError, UnicodeError):
         # Never select an older HTML teaser after corruption of the newest one.
         return unavailable
+
+
+def next_netto_booklet_start(db, day: date, *, horizon_days: int = 7):
+    """Start day of the next verified Netto edition after `day`, or None.
+
+    Candidates come only from evidence collected before `day` ends — the
+    same boundary build_netto_booklet applies — and the edition must begin
+    within `horizon_days` after `day`. This discovers a candidate day only;
+    the caller re-reads the booklet for that day with full verification.
+    """
+    if type(day) is not date or type(horizon_days) is not int or horizon_days < 0:
+        raise ValueError("Invalid next Netto edition lookup")
+    cutoff = datetime.combine(day + timedelta(days=1), time.min, ZoneInfo("Europe/Berlin"))
+    starts = []
+    try:
+        loaded = _verified_html_publications(db, cutoff)
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        loaded = None
+    if loaded is not None:
+        _root, _snapshot, _manifest, _teaser_starts, publications = loaded
+        starts.extend(start for _record, _paths, start, _end, _size in publications)
+    root = get_settings().raw_snapshot_dir.resolve()
+    snapshots = db.scalars(select(SourceSnapshot).where(
+        SourceSnapshot.source_chain == "netto",
+        SourceSnapshot.scope == "family_primary_netto",
+        SourceSnapshot.success.is_(True),
+        SourceSnapshot.strategy_hint.in_(STRATEGIES),
+        SourceSnapshot.collected_at < cutoff,
+    ).order_by(SourceSnapshot.collected_at.desc(), SourceSnapshot.id.desc()).limit(50)).all()
+    for snapshot in snapshots:
+        try:
+            manifest = _verified_json(snapshot.snapshot_path, snapshot.sha256, root)
+            if (manifest.get("strategy") != snapshot.strategy_hint
+                    or str(manifest.get("store_external_id")) != STORE
+                    or manifest.get("scope") != "family_primary_netto"
+                    or _store_url_key(manifest.get("store_url", "")) != _store_url_key(snapshot.source_url)
+                    or manifest.get("selected_store_cookie_present") is not True):
+                continue
+            start = date.fromisoformat(manifest["valid_from"])
+            end = date.fromisoformat(manifest["valid_until"])
+            if start > end:
+                continue
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        starts.append(start)
+    future = [start for start in starts
+              if day < start and (start - day).days <= horizon_days]
+    return min(future) if future else None
 
 
 def build_netto_booklet(db, day: date, page: int = 1):
