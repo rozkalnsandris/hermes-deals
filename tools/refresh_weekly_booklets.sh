@@ -1,5 +1,5 @@
 #!/bin/bash
-# Weekly Lidl + EDEKA + Kaufland booklet refresh for Hermes Deals.
+# Weekly Lidl + EDEKA + Kaufland + ALDI booklet refresh for Hermes Deals.
 #
 # For each retailer: capture the current weekly booklet with the repo's
 # candidate-only capture tool, and if it is a different edition than the
@@ -32,6 +32,7 @@ envvar_for() {
         lidl) echo LIDL_FAMILY_BOOKLET_CAPTURE_SHA256 ;;
         edeka) echo EDEKA_PATZER_CAPTURE_SHA256 ;;
         kaufland) echo KAUFLAND_APLERBECK_CAPTURE_SHA256 ;;
+        aldi) echo ALDI_NORD_BOOKLET_MANIFEST_SHA256 ;;
     esac
 }
 
@@ -111,6 +112,9 @@ PYEOF
     mkdir -p "$archive"
     sudo cp -a "$rawdir/capture.json" "$archive/" 2>/dev/null || true
     sudo cp -a "$rawdir/pages" "$archive/" 2>/dev/null || true
+    if [ "$retailer" = aldi ]; then
+        sudo cp -a "$rawdir/verified-manifest.json" "$archive/" 2>/dev/null || true
+    fi
     if [ "$retailer" = lidl ]; then
         sudo cp -a "$rawdir/api.json" "$rawdir/hub.html" "$archive/" 2>/dev/null || true
     fi
@@ -118,7 +122,14 @@ PYEOF
     [ "$retailer" = lidl ] && sudo rm -f "$rawdir/api.json" "$rawdir/hub.html"
     sudo cp -a "$outdir/capture.json" "$rawdir/"
     [ "$retailer" = lidl ] && sudo cp -a "$outdir/api.json" "$outdir/hub.html" "$rawdir/"
-    sudo cp -a "$outdir/pages" "$rawdir/"
+    if [ "$retailer" = aldi ]; then
+        # ALDI serves pages from publisher iPaper URLs; the installed
+        # artifact is the verified manifest itself, not local pages.
+        sudo rm -f "$rawdir/verified-manifest.json"
+        sudo cp -a "$outdir/verified-manifest.json" "$rawdir/"
+    else
+        sudo cp -a "$outdir/pages" "$rawdir/"
+    fi
     sudo chown -R root:1000 "$rawdir"
     sudo find "$rawdir" -type f -exec chmod 400 {} +
     sudo find "$rawdir" -type d -exec chmod 755 {} +
@@ -136,10 +147,21 @@ verify_retailer() {
     until=$(python3 -c "import json;m=json.load(open('$meta'));print(m['valid_until'])")
     count=$(python3 -c "import json;m=json.load(open('$meta'));print(m['page_count'])")
     label=$(python3 -c "import json;m=json.load(open('$meta'));print(f\"{m['valid_from'][8:10]}.{m['valid_from'][5:7]}.{m['valid_from'][:4]}–{m['valid_until'][8:10]}.{m['valid_until'][5:7]}.{m['valid_until'][:4]}\")")
-    page=$(curl -s "http://127.0.0.1:9128/ui/home/?view=booklets&date=$from&retailer=$retailer")
+    local param=$retailer
+    [ "$retailer" = aldi ] && param=aldi_nord
+    page=$(curl -s "http://127.0.0.1:9128/ui/home/?view=booklets&date=$from&retailer=$param")
     echo "$page" | grep -qF "$label" || { log "$retailer: verify FAIL label"; return 1; }
     echo "$page" | grep -qF "1 / $count" || { log "$retailer: verify FAIL count"; return 1; }
-    asset=$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "http://127.0.0.1:9128/ui/home/booklet-assets/$retailer/normal/1")
+    if [ "$retailer" = aldi ]; then
+        # No booklet-assets proxy route exists for aldi_nord: the view
+        # embeds the publisher iPaper URL directly, so verify that.
+        local img
+        img=$(echo "$page" | sed 's/&amp;/\&/g' | grep -oE "https://magazine\.aldi-nord\.de[^\"]*Image\.ashx\?PageNumber=1&ImageType=Normal" | head -1)
+        [ -n "$img" ] || { log "$retailer: verify FAIL asset (no page image in view)"; return 1; }
+        asset=$(curl -sL -o /dev/null -w "%{http_code} %{content_type}" "$img")
+    else
+        asset=$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "http://127.0.0.1:9128/ui/home/booklet-assets/$retailer/normal/1")
+    fi
     [ "$asset" = "200 image/jpeg" ] || { log "$retailer: verify FAIL asset ($asset)"; return 1; }
     log "$retailer: verified live ($label, $count pages)"
 }
@@ -153,6 +175,10 @@ rollback() {
         sudo rm -rf "$rawdir/pages" "$rawdir/capture.json" "$rawdir/api.json" "$rawdir/hub.html"
         sudo cp -a "${ARCHIVE[$retailer]}/capture.json" "$rawdir/" 2>/dev/null || true
         sudo cp -a "${ARCHIVE[$retailer]}/pages" "$rawdir/" 2>/dev/null || true
+        if [ "$retailer" = aldi ]; then
+            sudo rm -f "$rawdir/verified-manifest.json"
+            sudo cp -a "${ARCHIVE[$retailer]}/verified-manifest.json" "$rawdir/" 2>/dev/null || true
+        fi
         if [ "$retailer" = lidl ]; then
             sudo cp -a "${ARCHIVE[$retailer]}/api.json" "${ARCHIVE[$retailer]}/hub.html" "$rawdir/" 2>/dev/null || true
         fi
@@ -173,6 +199,7 @@ CAPTURE_FAILED_LIST=()
 install_retailer lidl tools/lidl_family_booklet_capture.py backend || CAPTURE_FAILED_LIST+=(lidl)
 install_retailer edeka tools/edeka_patzer_booklet_capture.py "" || CAPTURE_FAILED_LIST+=(edeka)
 install_retailer kaufland tools/kaufland_aplerbeck_booklet_capture.py "" || CAPTURE_FAILED_LIST+=(kaufland)
+install_retailer aldi tools/aldi_nord_booklet_capture.py "" || CAPTURE_FAILED_LIST+=(aldi)
 
 if [ ${#CAPTURE_FAILED_LIST[@]} -gt 0 ]; then
     log "capture failed for: ${CAPTURE_FAILED_LIST[*]} (installed editions kept; continuing with the rest)"
