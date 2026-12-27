@@ -109,7 +109,7 @@ def test_registered_full_pages_navigation(tmp_path):
 
 @pytest.mark.parametrize("field,bad",[
     ("store_id","1504"),("source_flyer_id","wrong"),("scope","wrong"),
-    ("page_count",68),("valid_until","2026-11-14"),
+    ("page_count",68),("valid_until","2026-11-15"),
     ("viewer_url","https://evil.example/"),("state","ready"),
     ("publication_authorized",True),("expires_at","2027-01-01T12:00:00+00:00"),
 ])
@@ -228,3 +228,22 @@ def test_registered_capture_for_another_week_is_served(tmp_path):
         date(2026, 12, 25), root=root, manifest_sha256=digest, now=clock) is None
     assert v.read_verified_kaufland_image(
         2, "large", root=root, manifest_sha256=digest, now=clock)
+
+
+def test_registered_holiday_window_capture_is_served(tmp_path):
+    # Production evidence 2026-12-27: flyer D53-P is published with
+    # valid 2026-12-25 to 2027-01-02 (9 calendar days). The reader's
+    # previous 7-day cap rejected the registered capture, so the
+    # booklet never rendered and the refresh verify rolled back all
+    # three retailers. The window bound must match the capture tool's.
+    root, meta = corpus(tmp_path)
+    meta["valid_from"] = "2026-12-25"
+    meta["valid_until"] = "2027-01-02"
+    meta["observed_at"] = "2026-12-27T12:00:00+00:00"
+    meta["expires_at"] = "2027-01-26T12:00:00+00:00"
+    digest = register(root, meta)
+    clock = datetime(2026, 12, 27, 13, tzinfo=timezone.utc)
+    out = v.read_verified_kaufland_booklet(
+        date(2026, 12, 27), root=root, manifest_sha256=digest, now=clock)
+    assert out["state"] == "ready" and out["page_count"] == 69
+    assert out["valid_label"] == "25.12.2026–02.01.2027"
