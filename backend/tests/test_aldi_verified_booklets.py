@@ -5,7 +5,9 @@ import json
 
 import pytest
 
-from app.aldi_verified_booklets import read_verified_aldi_booklet
+from app.aldi_verified_booklets import (
+    read_verified_aldi_booklet, verified_aldi_booklet_window,
+)
 
 DAY = date(2026, 11, 2)
 CLOCK = datetime(2026, 11, 3, tzinfo=timezone.utc)
@@ -125,3 +127,57 @@ def test_symlinked_registry_is_untrusted(tmp_path):
     alias = tmp_path / "alias"
     alias.symlink_to(original, target_is_directory=True)
     assert read(alias, digest)["state"] == "unavailable"
+
+
+def test_window_lists_registered_publication_windows(tmp_path):
+    digest = register(tmp_path, manifest())
+    assert verified_aldi_booklet_window(
+        root=tmp_path, manifest_sha256=digest, now=CLOCK
+    ) == ((date(2026, 11, 2), date(2026, 11, 7)),)
+
+
+def test_window_without_registration_is_none(monkeypatch, tmp_path):
+    monkeypatch.delenv("ALDI_NORD_BOOKLET_MANIFEST_SHA256", raising=False)
+    assert verified_aldi_booklet_window(root=tmp_path) is None
+
+
+def test_window_with_broken_manifest_is_none(tmp_path):
+    digest = register(tmp_path, manifest())
+    (tmp_path / "verified-manifest.json").write_text('{"unexpected":true}')
+    assert verified_aldi_booklet_window(
+        root=tmp_path, manifest_sha256=digest, now=CLOCK) is None
+    assert verified_aldi_booklet_window(
+        root=tmp_path, manifest_sha256="a" * 64, now=CLOCK) is None
+
+
+def test_window_with_expired_evidence_is_none(tmp_path):
+    digest = register(tmp_path, manifest())
+    assert verified_aldi_booklet_window(
+        root=tmp_path, manifest_sha256=digest,
+        now=CLOCK + timedelta(days=40)) is None
+
+
+def test_window_with_multiple_publications_is_sorted(tmp_path):
+    obj = manifest()
+    viewer2 = ("https://magazine.aldi-nord.de/aldi-nord/aldi-aktuell/2026/"
+               "2026cw46mopromotionaldi-angebote-ab-montag-09-11-1/")
+
+    def images(viewer, i, kind):
+        return viewer + f"Image.ashx?PageNumber={i}&ImageType={kind}"
+
+    second = {
+        "scope": "national_unbound",
+        "valid_from": "2026-11-09", "valid_until": "2026-11-14",
+        "viewer_url": viewer2, "pdf_url": viewer2 + "/GetPDF.ashx",
+        "pdf_sha256": "b" * 64, "pdf_bytes": 114790351, "page_count": 2,
+        "pages": [{"number": i, "image_url": images(viewer2, i, "Normal"),
+                   "zoom_image_url": images(viewer2, i, "Zoom")}
+                  for i in range(1, 3)],
+    }
+    obj["publications"].insert(0, second)  # Out of order on purpose.
+    digest = register(tmp_path, obj)
+    assert verified_aldi_booklet_window(
+        root=tmp_path, manifest_sha256=digest, now=CLOCK) == (
+        (date(2026, 11, 2), date(2026, 11, 7)),
+        (date(2026, 11, 9), date(2026, 11, 14)),
+    )
