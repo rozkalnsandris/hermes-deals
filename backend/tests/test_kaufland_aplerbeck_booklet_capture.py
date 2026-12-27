@@ -240,3 +240,28 @@ def test_capture_discovers_current_identifier_and_mixed_pages():
     assert meta["viewer_url"] == DEC_VIEWER
     assert meta["valid_from"] == "2026-12-19" and meta["valid_until"] == "2026-12-24"
     assert meta["page_count"] == 5 and len(files) == 10
+
+
+def test_holiday_window_up_to_two_weeks_accepted():
+    # Production evidence 2026-12-27: flyer DE_de_KDZ1_1503_D53-P is
+    # published with startDate 2026-12-25 / endDate 2027-01-02 while its
+    # title window starts 27.12.2026. The previous 7-day cap rejected
+    # this legitimate Christmas/New Year edition as "Unproven" and
+    # failed the weekly booklet refresh.
+    payload = api()
+    payload["flyer"]["startDate"] = "2026-12-25"
+    payload["flyer"]["endDate"] = "2027-01-02"
+    payload["flyer"]["title"] = "27.12.2026 - 02.01.2027"
+    published, flyer_id, start, end = tool._verify_api(json.dumps(payload).encode())
+    assert (start.isoformat(), end.isoformat()) == ("2026-12-25", "2027-01-02")
+    assert flyer_id == tool.FLYER_ID
+    assert len(published) == tool.PAGES
+
+
+def test_absurd_window_still_rejected():
+    payload = api()
+    payload["flyer"]["startDate"] = "2026-11-01"
+    payload["flyer"]["endDate"] = "2026-12-15"
+    payload["flyer"]["title"] = "01.11.2026 - 15.12.2026"
+    with pytest.raises(ValueError, match="Unproven Kaufland flyer validity"):
+        tool._verify_api(json.dumps(payload).encode())
