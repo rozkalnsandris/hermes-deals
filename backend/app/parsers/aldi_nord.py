@@ -281,8 +281,16 @@ def parse_aldi_nord_html(
             raise ValueError(f"ALDI currentPrice is not an object: {object_id}")
 
         sale_price = _decimal(current_price.get("priceValue"))
-        if sale_price is None or sale_price <= 0:
+        if sale_price is None:
             raise ValueError(f"ALDI current price is invalid: {object_id}")
+        # A zero (or negative) priceValue is ALDI's placeholder for a
+        # catalogue row whose promotion has not started yet; its real
+        # price lives in a future promotionPrices entry (e.g. the
+        # Silvester fireworks battery, objectID 2816, 2026-12-28).
+        # Like a missing currentPrice it is not a current offer — one
+        # such row must never fail the whole collection.
+        if sale_price <= 0:
+            continue
 
         valid_from, valid_until = _validity(
             current_price,

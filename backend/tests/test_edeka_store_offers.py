@@ -143,6 +143,23 @@ class EdekaImmutableManifestTest(unittest.TestCase):
             self.assertTrue(raw_path.name.startswith("071897-offers-"))
             self.assertEqual(len(parsed), 2)
 
+
+    def test_semantic_fingerprint_ignores_post_v1_schema_fields(self) -> None:
+        # Migration 0010 added reference_price_eur/_kind to the offer
+        # schema; hashing the whole dump made every stored manifest
+        # unverifiable. The v1 fingerprint covers a frozen field set.
+        from app.edeka_store_offers import _offer_semantic_sha256
+
+        offers = parse_edeka_html(_current_html(), _context())
+        baseline = _offer_semantic_sha256(offers)
+        changed = [offer.model_copy() for offer in offers]
+        changed[0].reference_price_eur = changed[0].price_eur
+        changed[0].reference_price_kind = "uvp"
+        self.assertEqual(_offer_semantic_sha256(changed), baseline)
+        repriced = [offer.model_copy() for offer in offers]
+        repriced[0].price_eur = repriced[0].price_eur + 1
+        self.assertNotEqual(_offer_semantic_sha256(repriced), baseline)
+
     def test_tampered_raw_html_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             settings = SimpleNamespace(raw_snapshot_dir=Path(tmp))

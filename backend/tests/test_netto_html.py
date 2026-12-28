@@ -107,6 +107,15 @@ class NettoListingTest(unittest.TestCase):
         html=WEEK.replace(b'ValidTo=2026-10-02',b'ValidTo=2026-10-03',1)
         self.assertTrue(any('validity mismatch' in r['reason'] for r in parse_listing(html,context()).rejected))
 
+
+    def test_card_end_year_typo_is_tolerated(self):
+        # Live 2026-12-28: every card of the new campaign carried
+        # ValidTo year 2727 instead of 2027; the ValidityPeriod text
+        # and the page header agreed, so the cards are valid offers.
+        html=WEEK.replace(b'ValidTo=2026-10-02',b'ValidTo=2726-10-02',1)
+        result=parse_listing(html,context())
+        self.assertFalse(any('validity mismatch' in r['reason'] for r in result.rejected))
+
     def test_missing_app_price_never_becomes_public_price(self):
         def change(s):s.select_one('.grid-app-price').decompose()
         result=parse_listing(edited(change),context())

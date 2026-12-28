@@ -149,13 +149,50 @@ def _single_offer_window(
     return valid_from, valid_until
 
 
+# The v1 semantic fingerprint covers exactly the offer fields that
+# existed when the version was introduced. The schema has since
+# gained fields (reference_price_eur / reference_price_kind in
+# migration 0010); hashing the whole model dump made every stored
+# manifest unverifiable after that schema change and failed the
+# collector closed. The field set is therefore frozen for v1: new
+# schema fields never enter it.
+_FINGERPRINT_V1_FIELDS = (
+    "source_chain",
+    "source_store_external_id",
+    "source_store_name",
+    "source_offer_id",
+    "product_name_raw",
+    "brand_raw",
+    "description_raw",
+    "package_text_raw",
+    "price_eur",
+    "regular_price_eur",
+    "unit_price_eur",
+    "unit_label",
+    "pricing_mode",
+    "regular_unit_price_eur",
+    "example_weight_g",
+    "discount_percent",
+    "app_price_eur",
+    "requires_app",
+    "coupon_required",
+    "valid_from",
+    "valid_until",
+    "app_valid_from",
+    "app_valid_until",
+    "source_url",
+    "source_image_url",
+    "parser_version",
+    "raw_payload",
+)
+
+
 def _offer_semantic_sha256(offers: list[OfferCandidate]) -> str:
     rows: list[dict[str, object]] = []
     source_offer_ids: list[str] = []
     for offer in offers:
-        row = offer.model_dump(mode="json")
-        row.pop("snapshot_id", None)
-        row.pop("collected_at", None)
+        dumped = offer.model_dump(mode="json")
+        row = {key: dumped[key] for key in _FINGERPRINT_V1_FIELDS if key in dumped}
         source_offer_id = row.get("source_offer_id")
         if not isinstance(source_offer_id, str) or not source_offer_id:
             raise ValueError(

@@ -137,7 +137,18 @@ def parse_listing(html: bytes, context: NettoParserContext) -> ListingResult:
             if not title or title != norm(fields.get("Name", "")):
                 raise ValueError("Netto title mismatch")
             start, end = validity(fields.get("ValidityPeriod", ""))
-            if (start, end) != window or datetime.fromisoformat(fields.get("ValidTo", "")).date() != end:
+            valid_to = datetime.fromisoformat(fields.get("ValidTo", "")).date()
+            # The ValidityPeriod text, already matched against the
+            # page header window above, is authoritative. Netto's
+            # ValidTo metadata once shipped with a typo'd year (2727
+            # instead of 2027) on every card of a campaign; a ValidTo
+            # that agrees on day and month is that same end date with
+            # a year typo, while a different day or month is a real
+            # mismatch and still rejects the card.
+            if (start, end) != window or (
+                valid_to != end
+                and (valid_to.day, valid_to.month) != (end.day, end.month)
+            ):
                 raise ValueError("Netto card validity mismatch")
             kind, price = money(fields.get("Price", ""))
             if (kind, price) != money(price_text(one(card, ".grid-top-price .product__current-price"))):
