@@ -125,6 +125,34 @@ class AldiNordParserTest(unittest.TestCase):
             ["2052", "3758"],
         )
 
+    def test_zero_price_placeholder_row_is_skipped(self) -> None:
+        # ALDI serves future promotions with currentPrice.priceValue 0
+        # (Silvester fireworks, objectID 2816, live 2026-12-28). The
+        # row is not a current offer; it must not fail the collection.
+        offer_map = dict(self.offer_map)
+        offer_map["2816"] = {
+            "objectID": "2816",
+            "name": "Poison Batterie",
+            "brandName": "WECO",
+            "assets": [],
+            "currentPrice": {
+                "priceValue": 0,
+                "validFrom": 1785103200,
+                "validUntil": 1785621599,
+            },
+            "promotionPrices": [
+                {
+                    "priceValue": 3.99,
+                    "validFromLocalDate": "2026-12-29",
+                    "validUntilLocalDate": "2026-12-31",
+                }
+            ],
+        }
+        offers = parse_aldi_nord_html(_html_with_offer_map(offer_map), self.context)
+        ids = {offer.source_offer_id for offer in offers}
+        self.assertNotIn("2816", ids)
+        self.assertIn("2052", ids)
+
     def test_maps_price_regular_unit_validity_and_image(self) -> None:
         offer = parse_aldi_nord_html(
             _html_with_offer_map(self.offer_map),
