@@ -44,7 +44,7 @@ identities, and turns the result into a practical shopping UI for the household.
 
 **Overall:** **100.0%** `████████████████████` — weighted project completion
 
-**Weighted roadmap progress during 31.12.2026:** **+0.0 percentage points** **(100.0% → 100.0%)**
+**Weighted roadmap progress during 01.01.2027:** **+0.0 percentage points** **(100.0% → 100.0%)**
 
 **Store catalogues**
 - **Netto:** **100.0%** `██████████`
@@ -54,11 +54,11 @@ identities, and turns the result into a practical shopping UI for the household.
 
 **Weighted roadmap gates:** **67/67 complete** · **0 during the previous day**
 
-**Development activity:** **Issues fixed:** **336 total** · **0 during the previous day** (31.12.2026)
+**Development activity:** **Issues fixed:** **336 total** · **0 during the previous day** (01.01.2027)
 
 _Issue activity is informative; only completed weighted roadmap gates move project completion._
 
-_Last updated automatically: 01.01.2027 14:37 Europe/Berlin. [Measurement V2 rules](docs/PROJECT_PROGRESS.md)._
+_Last updated automatically: 02.01.2027 13:09 Europe/Berlin. [Measurement V2 rules](docs/PROJECT_PROGRESS.md)._
 <!-- project-progress:end -->
 
 ## Retailer control centers
